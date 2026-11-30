@@ -1,0 +1,64 @@
+# Local stack: `cp .env.example .env && docker compose up --build`
+# API: http://localhost:8000/docs   Health: http://localhost:8000/health
+
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mayak}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mayak}
+      POSTGRES_DB: ${POSTGRES_DB:-mayak}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mayak} -d ${POSTGRES_DB:-mayak}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mayak}:${POSTGRES_PASSWORD:-mayak}@db:5432/${POSTGRES_DB:-mayak}
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mayak}:${POSTGRES_PASSWORD:-mayak}@db:5432/${POSTGRES_DB:-mayak}
+      REDIS_URL: redis://redis:6379/0
+    # -B embeds the scheduler (one worker only!). Scale workers separately if you split beat out.
+    command: ["celery", "-A", "app.worker", "worker", "-B", "--loglevel=INFO", "--concurrency=2"]
+    depends_on:
+      api: { condition: service_healthy }  # api runs migrations first
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:

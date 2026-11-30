@@ -1,0 +1,54 @@
+"""Builds infrastructure objects (Redis, HTTP fetcher, WB client). Overridden in tests."""
+
+from functools import lru_cache
+
+import httpx
+import redis
+import structlog
+
+from app.config import get_settings
+from app.db import get_sessionmaker
+from app.http.fetcher import Fetcher, FetchLogEntry, RedisCircuitBreaker, RedisRateLimiter
+from app.marketplaces.wb.client import WbPublicClient
+from app.models import FetchLog
+
+log = structlog.get_logger(__name__)
+
+
+@lru_cache
+def get_redis() -> redis.Redis:
+    return redis.Redis.from_url(get_settings().redis_url)
+
+
+def db_log_sink(entry: FetchLogEntry) -> None:
+    """Writes fetch logs in their own transaction so they survive a rolled-back tracker transaction."""
+    try:
+        with get_sessionmaker()() as s:
+            s.add(FetchLog(ts=entry.ts, source=entry.source, host=entry.host, ok=entry.ok,
+                           status=entry.status, error=entry.error, latency_ms=entry.latency_ms))
+            s.commit()
+    except Exception as e:  # monitoring must never break fetching
+        log.warning("fetch_log_write_failed", error=str(e))
+
+
+@lru_cache
+def _http_client() -> httpx.Client:
+    s = get_settings()
+    return httpx.Client(
+        timeout=s.http_timeout_s,
+        headers={"User-Agent": s.http_user_agent, "Accept": "application/json"},
+        follow_redirects=True,
+    )
+
+
+def build_wb_client() -> WbPublicClient:
+    s = get_settings()
+    r = get_redis()
+    fetcher = Fetcher(
+        client=_http_client(),
+        limiter=RedisRateLimiter(r, s.http_min_interval_s),
+        breaker=RedisCircuitBreaker(r),
+        log_sink=db_log_sink,
+        block_cooldown_s=s.http_block_cooldown_s,
+    )
+    return WbPublicClient(fetcher)
