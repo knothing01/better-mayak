@@ -50,7 +50,7 @@ PUBLIC = [  # (suffix, title, subject_root, written reviews/day, written share, 
 def _wipe(s: Session, user: User) -> None:
     acc_ids = list(s.scalars(select(SellerAccount.id).where(SellerAccount.user_id == user.id)))
     for model in (SellerOrder, SellerSale, SellerStock, FinanceRow, AdSpend):
-        s.execute(delete(model).where(model.account_id.in_(acc_ids)))  # type: ignore[attr-defined]
+        s.execute(delete(model).where(model.account_id.in_(acc_ids)))
     s.execute(delete(CostPrice).where(CostPrice.user_id == user.id))
     # Only 12-digit ids starting with 9000000 (never real WB ids).
     s.execute(delete(Product).where(Product.external_id.like("9000000%"), func.length(Product.external_id) == 12))
@@ -60,6 +60,8 @@ def seed(session: Session, today: date | None = None, rnd: random.Random | None 
     rnd = rnd or random.Random(42)
     today = today or datetime.now(UTC).date()
     user = session.scalar(select(User).where(User.email == DEMO_EMAIL))
+    if user is not None and not user.is_demo:
+        raise SystemExit(f"{DEMO_EMAIL} belongs to a real (non-demo) account; refusing to overwrite it.")
     if user is None:
         user = User(email=DEMO_EMAIL, password_hash=hash_password(DEMO_PASSWORD), is_demo=True, tax_percent=6)
         session.add(user)
@@ -146,8 +148,8 @@ def seed(session: Session, today: date | None = None, rnd: random.Random | None 
             d = today - timedelta(days=back)
             n_written = max(0, int(rnd.gauss(per_day, math.sqrt(per_day))))
             for j in range(n_written):
-                session.add(ReviewEvent(product_id=p.id, review_id=f"demo-{nm}-{d}-{j}",
-                                        created_at=datetime(d.year, d.month, d.day, 12, tzinfo=UTC) + timedelta(minutes=j),
+                created = datetime(d.year, d.month, d.day, 12, tzinfo=UTC) + timedelta(minutes=j)
+                session.add(ReviewEvent(product_id=p.id, review_id=f"demo-{nm}-{d}-{j}", created_at=created,
                                         stars=rnd.choice([5, 5, 5, 5, 4, 4, 3, 1])))
             count += int(n_written / share)
             ts = datetime(d.year, d.month, d.day, 3, 17, tzinfo=UTC)
@@ -157,6 +159,16 @@ def seed(session: Session, today: date | None = None, rnd: random.Random | None 
                 session.add(Snapshot(product_id=p.id, ts=ts + timedelta(hours=9), source="extension",
                                      price_minor=int(price * 100 * (0.9 + 0.2 * rnd.random())), currency="RUB",
                                      old_price_minor=price * 250))
+    session.flush()
+    counts = {
+        "orders": session.scalar(select(func.count()).select_from(SellerOrder).where(SellerOrder.account_id == acc.id)),
+        "sales": session.scalar(select(func.count()).select_from(SellerSale).where(SellerSale.account_id == acc.id)),
+        "stocks": session.scalar(select(func.count()).select_from(SellerStock).where(SellerStock.account_id == acc.id)),
+        "finance": session.scalar(select(func.count()).select_from(FinanceRow).where(FinanceRow.account_id == acc.id)),
+        "ads": session.scalar(select(func.count()).select_from(AdSpend).where(AdSpend.account_id == acc.id)),
+    }
+    acc.sync_state = {k: {"ok": True, "rows": int(v or 0), "at": datetime.now(UTC).isoformat(), "error": None}
+                      for k, v in counts.items()}
     session.commit()
     return user
 

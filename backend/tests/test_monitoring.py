@@ -11,7 +11,7 @@ def test_alert_when_success_rate_below_threshold(session) -> None:
         session.add(FetchLog(ts=now - timedelta(minutes=i), source="wb.card", host="h", ok=i >= 5, status=200))
     for i in range(20):  # wb.feedbacks: 100% ok
         session.add(FetchLog(ts=now - timedelta(minutes=i), source="wb.feedbacks", host="h", ok=True, status=200))
-    for i in range(5):  # too few requests to judge
+    for _ in range(5):  # too few requests to judge
         session.add(FetchLog(ts=now, source="wb.sellers", host="h", ok=False, status=403))
     session.add(FetchLog(ts=now - timedelta(days=2), source="wb.feedbacks", host="h", ok=False, status=403))
     session.commit()

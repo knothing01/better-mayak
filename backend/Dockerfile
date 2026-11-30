@@ -7,11 +7,11 @@ COPY pyproject.toml ./
 COPY app ./app
 RUN pip install .
 
-COPY alembic.ini ./
+COPY alembic.ini docker-entrypoint.sh ./
 COPY alembic ./alembic
 
 RUN useradd --create-home --uid 10001 mayak
 USER mayak
 
 EXPOSE 8000
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]
+CMD ["./docker-entrypoint.sh"]

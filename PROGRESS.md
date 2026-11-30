@@ -1,57 +1,107 @@
 # PROGRESS.md
 
-## Phase 0 — Data source verification — DONE (2026-11-30)
+Status as of **2026-11-30**. Rule: nothing is listed as working unless it was run. "Not verified" means exactly that.
 
-**What was actually run**
-- Opened real WB pages (search "футболка", product 1845488855, reviews of 16001948) and Ozon pages (search, product 5914274104) in a desktop browser. Recorded every data request and read each page's embedded data.
-- Fetched WB static files from the page context: `card.json` 200, `sellers.json` 200, `price-history.json` 200 (older product) / 404 (new product), `feedbacks1/2.wb.ru` 200, static review list 200 (768 KB).
-- Re-sent WB's own `u-card/detail` and `u-search` requests from the page: **403** both times, meaning they are anti-bot protected. Stopped probing there.
-- Researched the WB and Ozon seller API docs and the 2026 changes.
+## Scope changes from the original brief (user's decisions, 2026-11-30)
 
-**What works / is confirmed** → see DATA_SOURCES.md §2–3 (✅ rows).
+- **Website instead of a Chrome extension.** Phase 2 (extension) is dropped. Its consequences are in DECISIONS.md.
+- **Wildberries only.** Ozon is out of scope for now. The code keeps a `marketplace` column so Ozon can be added later.
+- **Code on GitHub:** waiting for the repository to be created (see "Open items").
 
-**What doesn't / is limited**
-- No server-side live WB price, stock or search (403 on replay). WB `price-history.json` is frozen at 2026-09-20 (4 of 4 older products) and 404s for new ones. **Consequence: a daily price series for a tracked SKU exists only if someone with the extension opens that product page.** The server alone can track rating and review count daily, but not price. Public stock is capped at 100. No sales data for other sellers. WB Russian warehouses are aggregated. Ozon storefront is challenge-protected and regional (am.ozon.com / AMD from an Armenian IP).
-- No seller-API call has been made yet (no credentials).
-- This cloud workspace cannot reach WB/Ozon hosts (outbound allowlist). Live checks have to run in your browser or on your machine/VPS.
+## Phase 0 — Data sources — DONE
 
-**Open questions for you**
-1. **Where should the code live?** A folder on your computer (I can work there directly, and `docker compose up` / loading the extension then happen locally) or a GitHub repo? Until you answer, it lives in my cloud workspace.
-2. **Scheduled opt-in refresh in the extension:** with the user's opt-in, the extension would open each tracked product page and each tracked keyword search once a day in a background tab and read the data. That is about 1 page load every 10 s, from the user's own browser. **This is the only compliant way to get a daily price and position series.** It is ordinary page loading with no protection bypassed, but it is automated browsing, so it's your call. Without it, data updates only when someone opens the page.
-3. For Phase 3 testing, a **read-only WB token** (Statistics + Analytics + Promotion) and an **Ozon Client-Id/Api-Key** would let me verify the finance mapping on real data. I will not ask until Phase 3, and they never go into git or logs.
+See DATA_SOURCES.md. Key facts:
+- WB storefront APIs are anti-bot protected (our replays got 403).
+- WB static CDN files are public.
+- Public stock has been capped at 100 since Sept 2025.
+- Russian warehouses have been pooled as «Склад WB РФ» since Aug 2026.
+- WB price-history files are frozen at 2026-09-20.
+- Seller-API finance methods changed in 2026 (WB finance-api v1; Ozon accrual/by-day).
 
-**Answers received (2026-11-30):** GitHub; Ozon out of scope for now; B-mode (scheduled opt-in refresh in the extension) approved. Seller API keys are still needed in Phase 3.
+## Phase 1 — Backend + tracker — DONE
 
-## Phase 1 — Backend + tracker — DONE (2026-11-30)
+- Auth (email + password, bcrypt, JWT).
+- Lookup by article or link; tracking; history; reviews per period.
+- Daily Celery job (`TRACKER_CRON`) that takes snapshots of rating, rating count and the review timeline from WB public files. It keeps to ≤ 1 request/s per host, stops for 6 h after a block, and logs every request.
 
-**What was actually run**
-- `pytest`: **56 passed**, 94% line coverage. The suite runs against a real PostgreSQL 16 and Redis; WB HTTP is mocked with fixtures captured from real WB responses on 2026-11-30. `ruff` and `mypy` are clean.
-- Alembic: `upgrade` → `check` (models match migrations) → `downgrade` → `upgrade` all pass.
-- End-to-end in this workspace, with uvicorn, a Celery worker and beat all running:
-  - `/health` returned ok.
-  - Register gave a JWT.
-  - Tracking a product by link created the tracking row and returned `503 marketplace_unavailable`. This is expected: this workspace's network blocks WB, and every attempt was written to `fetch_log`.
-  - Posting an extension observation stored the price, and `GET /products` showed it as the latest price.
-  - The `daily_snapshots` task, triggered through Celery, ran and reported `failed: 1` for the same network reason.
+## Phase 2 — Chrome extension — DROPPED (website instead)
 
-**What works**
-- Email/password auth (bcrypt, JWT) and a consent flag (for Phase 4).
-- Lookup by nmId or any WB link, tracking, and per-user lists.
-- Price, rating and daily-review history; reviews for any date range, with a "coverage complete" flag.
-- Keywords, and daily best search position computed from extension search observations.
-- Ingest of extension observations, validated, deduplicated to one per product per hour, with stock flagged when it hits WB's 100 cap.
-- WB static client:
-  - verified CDN mirrors;
-  - at most 1 request/s per host, shared via Redis;
-  - retries only transient errors;
-  - on 403/429/anti-bot it stops and cools down for 6 h;
-  - every request is logged for Phase 6 monitoring.
-- Daily Celery beat job, schedule set by `TRACKER_CRON`; one transaction per product; the run stops when a host blocks it.
-- TimescaleDB hypertables when the extension is present, plain indexed Postgres otherwise. Migrations work on both; only the plain-Postgres path was run here.
+What replaces it:
+- A **manual price** field on the product page; the value is stored in the history as «введено вручную».
+- The observation API is kept for a possible future browser companion.
 
-**What doesn't / limits**
-- **Live WB fetches were never run from here.** This workspace cannot reach WB, and Docker Hub is blocked, so `docker compose up` and the image build were not run (`docker compose config` validates). Both need a first run on your machine or a VPS.
-- WB lists only reviews **with text**. The review timeline and review velocity therefore count written reviews, while `review_count` counts all ratings. The Phase 4 estimator must use one or the other consistently.
-- Price history exists only from extension observations and from the frozen WB weekly file (until 2026-09-20).
+Not available without it: automatic competitor price history, and keyword positions.
 
-**Next:** Phase 2 — the Chrome extension: WB product panel, search badges, observation sending, and opt-in B-mode refresh.
+## Phase 3 — Seller analytics — DONE (verified with mocks and demo data, NOT with a real WB token)
+
+- Connecting a WB token: Fernet-encrypted at rest, never returned or logged (only `…abcd` is shown).
+- Background sync every 6 h, with a per-account rate limit of 61 s. Datasets:
+  - orders and sales (statistics-api, incremental by `lastChangeDate`);
+  - stocks (a daily snapshot, because WB keeps no stock history);
+  - realization report (finance-api v1, cursor `rrdId`, re-reads the last 3 weeks for corrections);
+  - ad spend per SKU (Promotion API fullstats).
+- Each dataset fails independently. A 401/403 marks the token invalid.
+- Cost prices: an editable table plus CSV import (`;` or `,`, comma decimals, cp1251, by WB article or seller article, optional effective date).
+- P&L per SKU and in total, unit economics (margin, ROI, WB fee %, logistics per unit, profit per unit, buyout share), ABC by revenue or profit, optional tax %. Account-level costs stay in an "unallocated" bucket.
+- Stocks, days left and a supply plan (target days + lead days, split by warehouse using where orders shipped from).
+- Forecast v1 with a backtest on the user's own last 14 days (WAPE, MAE, bias, compared with a naive forecast).
+
+## Phase 4 — Sales estimator for competitors — DONE
+
+- A pluggable interface (`ESTIMATOR=heuristic_v0`).
+- v0 method: ratings gained ÷ share of buyers who rate. Ratings come from rating-count growth when our daily snapshots span the period, otherwise from written reviews ÷ WB's written-review share.
+- Always a range: Poisson interval × rate range. It is labeled «оценка» everywhere, with confidence, method, warnings, and a "≥" sign when the period is only partly covered.
+- Calibration from consenting sellers' real sales: the weekly job and a consent flag in Settings.
+- **Not validated against real sales yet.** The default 2–10% rating rate is an assumption, so ranges are wide (about 5× between low and high).
+
+## Phase 5 — Website — DONE
+
+Next.js 16 + Tailwind + Recharts + SWR, Russian UI with an i18n layer (English partially translated). Pages:
+- login / register;
+- products: lookup by article or link, and the tracked list;
+- product: stats, sales estimate for any period, manual price, charts of rating count, daily reviews and price;
+- my store: P&L and unit economics, ABC, stocks and supply, forecast;
+- settings: WB token, sync status per dataset, tax, cost prices (table + CSV), data-sharing consent, language.
+
+## Phase 6 — Ship — DONE locally, NOT run on a VPS
+
+- `docker-compose.yml`: db (Timescale) + redis + api + worker + web, a one-command start, and demo seed when `DEMO_MODE=true`.
+- `docker-compose.prod.yml` plus a Caddyfile for HTTPS.
+- `scripts/backup.sh` / `restore.sh`.
+- `.env.example` with every variable explained.
+- `README.md` covering local run, WB token setup, VPS deploy, backups and monitoring.
+- Monitoring:
+  - `/health` (DB + Redis);
+  - structured JSON logs with secret redaction;
+  - an hourly scraping success-rate check that logs, and sends a Telegram alert if configured, when a source drops below 80% over 24 h.
+
+## What was actually run (2026-11-30)
+
+| Check | Result |
+|---|---|
+| Backend tests (real Postgres 16 + Redis, WB HTTP mocked with responses captured from WB) | **79 passed**, 92% line coverage |
+| `ruff`, `mypy app` | clean |
+| Alembic `upgrade` → `check` → `downgrade` → `upgrade` (3 migrations) | pass on plain Postgres 16 |
+| `npm run lint`, `npm run build` (web) | clean |
+| Container entrypoint script (migrate → demo seed → uvicorn) on a fresh DB | pass |
+| `docker compose config` (local and prod) | valid |
+| **Headless-Chrome end-to-end** against the running API + built site (`e2e/run.py`) | **pass**: redirect to login, register, invalid-article error, WB-unreachable error, empty store state, demo login, product page, estimate, manual price saved and shown, P&L, supply, forecast, settings; no console errors |
+| Live WB public fetch (card / sellers / feedbacks) from the server | **not run**: this workspace's network blocks WB. Verified earlier in a real browser (Phase 0); parsers are tested on real captured responses |
+| Real WB seller-API sync | **not run**: needs your token. Field names come from docs and SDKs and are read through alias lists |
+| `docker compose up --build` / image builds | **not run**: Docker Hub is blocked here. Dockerfiles follow the same steps that were run natively |
+| VPS deploy, HTTPS, Telegram alerts | **not run** |
+| TimescaleDB hypertables | migration code path not run (no Timescale here); plain-Postgres path run |
+
+## Known limits / risks
+
+1. **Seller-API field mapping is unverified against live data.** If WB renamed a field, that P&L line shows 0. The first real sync should be compared with the WB cabinet's weekly report.
+2. **Ad spend may be double-counted** if ads were paid from the balance and also appear in the report's «удержания». Check on real data.
+3. **The estimator is uncalibrated** until ≥ 5 consenting SKUs per category have ≥ 14 days of public snapshots.
+4. **Competitor price history** exists only where users typed prices in (plus WB's archive up to 2026-09-20).
+5. JWT is stored in localStorage (XSS exposure). Follow-up: an httpOnly cookie session.
+6. English UI is partial.
+
+## Open items for you
+
+1. **Create the GitHub repo** (e.g. `knothing01/better-mayak`, private, empty). The code is committed locally and ready to push.
+2. **First real run:** `cp .env.example .env`, set `SECRETS_KEY`, then `docker compose up --build`. Open http://localhost:3000, log in as demo, then register your own account and connect a **read-only** WB token. Tell me what the store page shows next to your WB cabinet numbers, and I'll fix the mapping.

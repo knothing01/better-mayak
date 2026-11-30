@@ -31,6 +31,8 @@ class UserOut(BaseModel):
     email: str
     data_sharing_consent: bool
     data_sharing_consent_at: datetime | None
+    tax_percent: float = 0
+    is_demo: bool = False
 
 
 class ConsentIn(BaseModel):
@@ -155,6 +157,7 @@ MAX_MONEY_MINOR = 10**11  # 1 billion rubles in kopecks; anything above is garba
 
 class ProductObservationIn(BaseModel):
     marketplace: Marketplace = "wb"
+    source: Literal["extension", "manual"] = "extension"
     external_id: str = Field(pattern=r"^\d{4,12}$")
     observed_at: datetime
     price_minor: int | None = Field(default=None, ge=0, le=MAX_MONEY_MINOR)

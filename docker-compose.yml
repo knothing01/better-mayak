@@ -1,5 +1,10 @@
-# Local stack: `cp .env.example .env && docker compose up --build`
-# API: http://localhost:8000/docs   Health: http://localhost:8000/health
+# One command, whole stack:  cp .env.example .env  &&  docker compose up --build
+# Site: http://localhost:3000   API docs: http://localhost:8000/docs   Health: http://localhost:8000/health
+# With DEMO_MODE=true a demo account is created: demo@example.com / demo-password
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mayak}:${POSTGRES_PASSWORD:-mayak}@db:5432/${POSTGRES_DB:-mayak}
+  REDIS_URL: redis://redis:6379/0
 
 services:
   db:
@@ -14,7 +19,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mayak} -d ${POSTGRES_DB:-mayak}"]
       interval: 5s
       timeout: 3s
-      retries: 20
+      retries: 30
     restart: unless-stopped
 
   redis:
@@ -26,17 +31,15 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
-      retries: 20
+      retries: 30
     restart: unless-stopped
 
   api:
     build: ./backend
     env_file: .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mayak}:${POSTGRES_PASSWORD:-mayak}@db:5432/${POSTGRES_DB:-mayak}
-      REDIS_URL: redis://redis:6379/0
+    environment: *backend-env
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -44,19 +47,30 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 15s
       timeout: 5s
-      retries: 5
+      retries: 10
+      start_period: 30s
     restart: unless-stopped
 
   worker:
     build: ./backend
     env_file: .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mayak}:${POSTGRES_PASSWORD:-mayak}@db:5432/${POSTGRES_DB:-mayak}
-      REDIS_URL: redis://redis:6379/0
-    # -B embeds the scheduler (one worker only!). Scale workers separately if you split beat out.
-    command: ["celery", "-A", "app.worker", "worker", "-B", "--loglevel=INFO", "--concurrency=2"]
+    environment: *backend-env
+    # -B embeds the scheduler: run exactly ONE worker with -B.
+    command: ["celery", "-A", "app.worker", "worker", "-B", "--loglevel=INFO", "--concurrency=2",
+              "--schedule=/tmp/celerybeat-schedule"]
     depends_on:
-      api: { condition: service_healthy }  # api runs migrations first
+      api: { condition: service_healthy }  # api runs the migrations
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      args:
+        API_INTERNAL_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api: { condition: service_healthy }
     restart: unless-stopped
 
 volumes:

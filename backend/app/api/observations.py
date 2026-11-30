@@ -1,4 +1,5 @@
-"""Ingest of data observed by the browser extension (the only source of live price/search data, see D1)."""
+"""Ingest of observed data: prices the user types in (source=manual) and, if a browser companion is ever added,
+automatic observations (source=extension). The server itself cannot read live WB prices (see DATA_SOURCES.md)."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -9,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from app.analytics.positions import normalize_query
 from app.config import get_settings
 from app.deps import SessionDep, UserDep
-from app.models import SOURCE_EXTENSION, Keyword, SearchObservation, Snapshot
+from app.models import SOURCE_EXTENSION, SOURCE_MANUAL, Keyword, SearchObservation, Snapshot
 from app.schemas import ObservationResult, ProductObservationsIn, SearchObservationIn
 from app.tracker.service import get_or_create_product
 
@@ -41,7 +42,7 @@ def ingest_products(body: ProductObservationsIn, user: UserDep, session: Session
         ts = o.observed_at.astimezone(UTC).replace(minute=0, second=0, microsecond=0)  # 1 snapshot/hour
         res = session.execute(
             pg_insert(Snapshot).values(
-                product_id=product.id, ts=ts, source=SOURCE_EXTENSION,
+                product_id=product.id, ts=ts, source=SOURCE_MANUAL if o.source == "manual" else SOURCE_EXTENSION,
                 price_minor=o.price_minor, wallet_price_minor=o.wallet_price_minor,
                 old_price_minor=o.old_price_minor, currency=o.currency or ("RUB" if o.price_minor else None),
                 rating=o.rating, review_count=o.review_count, stock_visible=o.stock_visible,

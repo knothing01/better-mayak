@@ -177,3 +177,10 @@ def test_fetch_log_sink_persists(session: Session) -> None:
     db_log_sink(FetchLogEntry(datetime.now(UTC), "wb.card", CDN, True, 200, None, 12))
     row = session.scalars(select(FetchLog)).one()
     assert row.source == "wb.card" and row.ok is True
+
+
+def test_manual_price(client: TestClient, auth_headers, session: Session) -> None:
+    r = client.post("/api/v1/observations/products", headers=auth_headers,
+                    json={"items": [_obs(source="manual", price_minor=99900)]})
+    assert r.json()["accepted"] == 1
+    assert session.scalars(select(Snapshot)).one().source == "manual"

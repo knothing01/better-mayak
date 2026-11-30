@@ -85,6 +85,7 @@ class TrackedProduct(Base):
 
 SOURCE_SERVER = "server"  # our tracker (static public files)
 SOURCE_EXTENSION = "extension"  # observed by a user's browser
+SOURCE_MANUAL = "manual"  # typed in by the user (what they see on WB right now)
 SOURCE_BACKFILL = "backfill"  # WB price-history.json (weekly, frozen since 2026-09-20)
 
 
