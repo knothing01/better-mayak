@@ -70,6 +70,9 @@ class Product(Base):
     reviews_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Share of ratings that come with a written review (feedbackCountWithText / feedbackCount, imt-level).
     written_review_share: Mapped[float | None] = mapped_column(Float)
+    rating_distribution: Mapped[dict[str, int] | None] = mapped_column(JSONB)  # this nm: {"1": n, ..., "5": n}
+    group_rating_count: Mapped[int | None] = mapped_column(Integer)  # whole card (all colours)
+    group_size: Mapped[int | None] = mapped_column(Integer)  # number of colours (nmIds) in the card
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -119,6 +122,9 @@ class ReviewEvent(Base):
     review_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     stars: Mapped[int | None] = mapped_column(Integer)
+    # The colour (nmId) the review was written for. Reviews are shown per card (imt), so we keep the whole
+    # card's reviews under this product and filter by nm_id for "this colour". NULL = legacy row (this nm).
+    nm_id: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class Keyword(Base):

@@ -24,6 +24,29 @@ scripts/   backup.sh / restore.sh
 e2e/       headless-browser end-to-end check
 ```
 
+## Quick test: product analysis (paste an article or link)
+
+```bash
+git clone https://github.com/knothing01/better-mayak && cd better-mayak
+cp .env.example .env
+docker compose up --build          # first build ≈ 3–5 min
+```
+
+1. Open **http://localhost:3000** and register (any email, password ≥ 8 characters).
+2. On **Товары**, paste a WB article (`16001948`) or a link (`https://www.wildberries.ru/catalog/16001948/detail.aspx`) and press **Анализировать**.
+3. The product page shows:
+   - **Продажи (оценка):** buyouts per day and for 30 days, plus revenue, each as a mid value and a range. Switch between the whole card (all colours) and this colour.
+   - **Продажи по дням/неделям:** a chart with an uncertainty band.
+   - Star distribution, data window, rating count, written reviews per day, and price history.
+   - A period estimator (any date range).
+4. Press **Отслеживать**. From then on the server snapshots the product daily. After 1–2 weeks the estimate switches to rating-count growth, which is more accurate, and the charts get longer.
+
+Revenue needs a price. The server cannot see WB's live price, so type the price you see on WB into "ваша цена" or "Цена на WB сейчас". Until you do, WB's frozen archive price (up to 20.09.2026) is used and labelled.
+
+**No Docker?** Install Docker Desktop, or run backend and web natively (see Development).
+
+**Offline demo:** set `WB_REPLAY_DIR=/app/tests/fixtures/wb` to answer WB requests from captured real responses. This is dev-only and refused when `ENV=prod`.
+
 ## Run locally (one command)
 
 Requirements: Docker with Compose v2.

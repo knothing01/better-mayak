@@ -18,6 +18,7 @@ class CardMeta:
     subject_root: str | None
     vendor_code: str | None
     brand: str | None
+    colors: int | None = None  # number of colours (nmIds) in the card
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,9 @@ class ReviewsSummary:
     reviews: list[Review] = field(default_factory=list)
     list_complete: bool = False  # True => the list holds every written review of the imt group
     written_share: float | None = None  # feedbackCountWithText / feedbackCount (imt-level)
+    group_reviews: list[Review] = field(default_factory=list)  # written reviews of ALL colours of the card
+    group_count: int | None = None  # ratings of the whole card (feedbackCount)
+    distribution: dict[str, int] | None = None  # this nm's star distribution {"1": n, ..., "5": n}
 
 
 @dataclass(frozen=True)
@@ -75,6 +79,7 @@ def parse_card(data: Any) -> CardMeta:
         subject_root=_opt_str(data.get("subj_root_name")),
         vendor_code=_opt_str(data.get("vendor_code")),
         brand=_opt_str(selling.get("brand_name")),
+        colors=len(data["colors"]) if isinstance(data.get("colors"), list) and data["colors"] else None,
     )
 
 
@@ -129,12 +134,15 @@ def parse_feedbacks(data: Any, nm_id: int) -> ReviewsSummary:
     rating: float | None = None
     count: int | None = None
     scope = "imt"
+    dist_raw: Any = None
     for entry in data.get("nmValuationDistribution") or []:
         if isinstance(entry, dict) and str(entry.get("nm")) == str(nm_id):
             rating, count = _dist_stats(entry.get("valuationDistribution"))
+            dist_raw = entry.get("valuationDistribution")
             scope = "nm"
             break
     if scope == "imt":
+        dist_raw = data.get("valuationDistribution")
         rating, count = _dist_stats(data.get("valuationDistribution"))
         if count is None:
             count = int(data.get("feedbackCount") or 0)
@@ -144,19 +152,17 @@ def parse_feedbacks(data: Any, nm_id: int) -> ReviewsSummary:
             except (TypeError, ValueError):
                 rating = None
 
-    reviews: list[Review] = []
+    group: list[Review] = []
     for fb in data.get("feedbacks") or []:
         if not isinstance(fb, dict):
             continue
         fb_nm = fb.get("nmId")
-        if fb_nm is not None and str(fb_nm) != str(nm_id):
-            continue
         created = _parse_dt(fb.get("createdDate"))
         rid = _opt_str(fb.get("id"))
         if created is None or rid is None:
             continue
         stars = fb.get("productValuation")
-        reviews.append(
+        group.append(
             Review(
                 review_id=rid,
                 nm_id=int(fb_nm) if fb_nm is not None else None,
@@ -164,6 +170,15 @@ def parse_feedbacks(data: Any, nm_id: int) -> ReviewsSummary:
                 stars=int(stars) if isinstance(stars, int) else None,
             )
         )
+    reviews = [r for r in group if r.nm_id is None or r.nm_id == nm_id]
+    distribution: dict[str, int] | None = None
+    if isinstance(dist_raw, dict):
+        distribution = {}
+        for k, v in dist_raw.items():
+            try:
+                distribution[str(int(k))] = int(v)
+            except (TypeError, ValueError):
+                continue
     listed = len([f for f in (data.get("feedbacks") or []) if isinstance(f, dict)])
     try:
         with_text = int(data.get("feedbackCountWithText"))  # type: ignore[arg-type]
@@ -176,7 +191,8 @@ def parse_feedbacks(data: Any, nm_id: int) -> ReviewsSummary:
         total = 0
     written_share = round(with_text / total, 4) if with_text is not None and total > 0 else None
     return ReviewsSummary(rating=rating, review_count=count, rating_scope=scope, reviews=reviews,
-                          list_complete=list_complete, written_share=written_share)
+                          list_complete=list_complete, written_share=written_share, group_reviews=group,
+                          group_count=total or None, distribution=distribution)
 
 
 def parse_price_history(data: Any) -> list[PricePoint]:

@@ -45,8 +45,13 @@ export default function ProductsPage() {
           <Button type="submit" disabled={busy}>
             {t("products.lookup.submit")}
           </Button>
-          {busy && <Spinner />}
+          {busy && (
+            <span className="flex items-center gap-2 text-sm text-black/55">
+              <Spinner /> Собираем данные с WB…
+            </span>
+          )}
         </form>
+        <p className="mt-2 text-xs text-black/50">Например: 16001948 или https://www.wildberries.ru/catalog/16001948/detail.aspx</p>
         {err && <div className="mt-3"><ErrorBox>{err}</ErrorBox></div>}
       </Card>
 

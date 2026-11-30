@@ -13,7 +13,9 @@ class Base(DeclarativeBase):
 
 @lru_cache
 def get_engine() -> Engine:
-    return create_engine(get_settings().database_url, pool_pre_ping=True, future=True)
+    # Sessions in UTC: timestamps come back as UTC whatever the server's timezone is.
+    return create_engine(get_settings().database_url, pool_pre_ping=True, future=True,
+                         connect_args={"options": "-c timezone=UTC"})
 
 
 @lru_cache

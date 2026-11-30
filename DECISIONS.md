@@ -42,3 +42,10 @@ Format: date — decision — why. Phase 0 decisions D1–D8 are explained in de
   - 12-digit nmIds that cannot collide with real WB products;
   - the seed refuses to touch a real account that has the demo email.
 - 2026-11-30 — **HTTPS with Caddy** (automatic Let's Encrypt). Only Caddy is exposed; the API and site bind to 127.0.0.1 locally.
+- 2026-11-30 — **Product analysis = run-rate over the covered window, projected to 30 days**, shown for the whole card and for this colour.
+  - WB's public list holds only the newest ~1000 written reviews per card, so a fixed "last 30 days" figure would silently undercount hits.
+  - The chart uses whole Moscow calendar days or weeks. Partial first and current days are excluded from the chart but kept in the run-rate.
+- 2026-11-30 — **Reviews of all colours are stored** (`review_events.nm_id`), so card-level and colour-level numbers both come from one fetch.
+- 2026-11-30 — **DB sessions in UTC** (`-c timezone=UTC`). The server's timezone must never change day bucketing.
+- 2026-11-30 — **Dev replay mode** (`WB_REPLAY_DIR`): WB public-file requests are answered from captured JSON, so the whole site can be exercised offline. It is refused in prod.
+- 2026-11-30 — **Default block cooldown is 30 min in `.env.example`** (6 h recommended in prod), so one bad response doesn't lock a local test for hours.

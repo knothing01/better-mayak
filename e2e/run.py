@@ -29,9 +29,10 @@ with sync_playwright() as p:
     page.fill("input[placeholder*='Артикул']", "не артикул")
     page.click("text=Анализировать")
     expect(page.get_by_text("Не похоже на артикул")).to_be_visible(timeout=15000)
-    page.fill("input[placeholder*='Артикул']", "https://www.wildberries.ru/catalog/1845488855/detail.aspx")
+    page.fill("input[placeholder*='Артикул']", "https://www.wildberries.ru/catalog/99999999/detail.aspx")
     page.click("text=Анализировать")
-    expect(page.get_by_text("WB сейчас не отвечает")).to_be_visible(timeout=60000)
+    # unknown article: "not found" when WB answers, "WB not responding" when WB is unreachable
+    expect(page.get_by_text("Товар не найден на WB").or_(page.get_by_text("WB сейчас не отвечает"))).to_be_visible(timeout=60000)
     print("register + lookup error states: ok")
     page.goto(BASE + "/store")
     expect(page.get_by_text("Подключите API-токен WB")).to_be_visible(timeout=15000)
@@ -48,11 +49,12 @@ with sync_playwright() as p:
     page.screenshot(path=f"{OUT}/1_products.png", full_page=True)
     page.click("text=[ДЕМО] Платье трикотажное миди")
     page.wait_for_url(re.compile(r".*/products/\d+"))
+    expect(page.get_by_text("Выкупов в день")).to_be_visible(timeout=15000)
     expect(page.get_by_text("Продажи за период")).to_be_visible(timeout=15000)
     # manual price entry goes into history
     page.fill("input[placeholder*='Цена на WB сейчас']", "2 199")
     page.click("button:has-text('Сохранить')")
-    expect(page.get_by_text("введено вручную")).to_be_visible(timeout=15000)
+    expect(page.get_by_text("введено вручную").first).to_be_visible(timeout=15000)
     page.fill("input[placeholder*='последняя известная']", "2290")
     page.click("text=Рассчитать")
     expect(page.get_by_text("Выкупы, шт.")).to_be_visible(timeout=15000)
@@ -85,6 +87,6 @@ with sync_playwright() as p:
     print("settings: ok")
     b.close()
 
-real = [e for e in errors if "503" not in e and "422" not in e and "401" not in e]
+real = [e for e in errors if not any(c in e for c in ("503", "422", "401", "404"))]  # expected error responses
 print("console errors:", real or "none")
 sys.exit(1 if real else 0)

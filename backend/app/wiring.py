@@ -36,6 +36,13 @@ def db_log_sink(entry: FetchLogEntry) -> None:
 @lru_cache
 def _http_client() -> httpx.Client:
     s = get_settings()
+    if s.wb_replay_dir:
+        if s.env == "prod":
+            raise RuntimeError("WB_REPLAY_DIR must not be set in production")
+        from app.http.replay import ReplayTransport
+
+        log.warning("wb_replay_mode", folder=s.wb_replay_dir)
+        return httpx.Client(transport=ReplayTransport(s.wb_replay_dir))
     return httpx.Client(
         timeout=s.http_timeout_s,
         headers={"User-Agent": s.http_user_agent, "Accept": "application/json"},

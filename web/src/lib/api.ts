@@ -186,3 +186,44 @@ export type SellerStatus = {
 export type Me = { id: number; email: string; data_sharing_consent: boolean; data_sharing_consent_at: string | null; tax_percent: number; is_demo: boolean };
 
 export type CostRow = { nm_id: number; vendor_code: string | null; title: string | null; cost_minor: number | null; valid_from: string | null };
+
+export type RunRate = {
+  window_start: string;
+  window_end: string;
+  window_days: number;
+  written_reviews: number;
+  ratings_per_day: number;
+  units_per_day_low: number;
+  units_per_day_mid: number;
+  units_per_day_high: number;
+  units_30d_low: number;
+  units_30d_mid: number;
+  units_30d_high: number;
+  revenue_30d_low_minor: number | null;
+  revenue_30d_mid_minor: number | null;
+  revenue_30d_high_minor: number | null;
+};
+
+export type SalesBucket = { start: string; end: string; days: number; written_reviews: number; units_low: number; units_mid: number; units_high: number; partial: boolean };
+
+export type ScopeAnalysis = { scope: "nm" | "card"; run_rate: RunRate | null; series: SalesBucket[]; bucket: "day" | "week" };
+
+export type Analysis = {
+  product: Product;
+  is_estimate: true;
+  price_minor: number | null;
+  price_source: string | null;
+  rating_distribution: Record<string, number> | null;
+  group_rating_count: number | null;
+  group_size: number | null;
+  covered_since: string | null;
+  coverage_days: number;
+  written_share: number;
+  written_share_assumed: boolean;
+  rate_low: number;
+  rate_high: number;
+  rate_source: string;
+  nm: ScopeAnalysis;
+  card: ScopeAnalysis;
+  warnings: string[];
+};

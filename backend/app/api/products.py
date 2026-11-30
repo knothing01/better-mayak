@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -8,6 +9,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from app.analytics.product_analysis import analyze
 from app.analytics.reviews import daily_counts, range_stats, velocity_from_counts
 from app.config import get_settings
 from app.deps import SessionDep, UserDep, WbClientDep
@@ -34,6 +36,13 @@ log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["products"])
 
 LOOKUP_FRESHNESS = timedelta(hours=6)
+
+
+def nm_reviews(product: Product) -> Any:
+    """Reviews of this colour only (the table also holds the other colours of the card)."""
+    return (ReviewEvent.product_id == product.id) & (
+        (ReviewEvent.nm_id == int(product.external_id)) | ReviewEvent.nm_id.is_(None)
+    )
 
 
 def _parse_ref(ref: ProductRef) -> str:
@@ -76,7 +85,7 @@ def product_out(session: Session, product: Product, user_id: int, today: date | 
     start = today - timedelta(days=29)
     created = list(session.scalars(
         select(ReviewEvent.created_at).where(
-            ReviewEvent.product_id == product.id,
+            nm_reviews(product),
             ReviewEvent.created_at >= datetime.combine(start, datetime.min.time(), UTC),
         )
     ))
@@ -185,7 +194,7 @@ def history(product_id: int, user: UserDep, session: SessionDep,
         select(Snapshot).where(Snapshot.product_id == product.id, Snapshot.ts >= since).order_by(Snapshot.ts)
     ).all()
     created = session.scalars(
-        select(ReviewEvent.created_at).where(ReviewEvent.product_id == product.id, ReviewEvent.created_at >= since)
+        select(ReviewEvent.created_at).where(nm_reviews(product), ReviewEvent.created_at >= since)
     ).all()
     covered = product.reviews_covered_since
     # Only report daily review counts for days we fully cover; earlier days would be misleading zeros.
@@ -214,7 +223,7 @@ def review_stats(product_id: int, user: UserDep, session: SessionDep,
     product = _get_product(session, product_id)
     created = session.scalars(
         select(ReviewEvent.created_at).where(
-            ReviewEvent.product_id == product.id,
+            nm_reviews(product),
             ReviewEvent.created_at >= datetime.combine(start, datetime.min.time(), UTC),
             ReviewEvent.created_at < datetime.combine(end + timedelta(days=1), datetime.min.time(), UTC),
         )
@@ -273,7 +282,7 @@ def estimate(product_id: int, user: UserDep, session: SessionDep, start: date = 
     hi = datetime.combine(end + timedelta(days=1), datetime.min.time(), UTC)
     written = session.scalar(
         select(func.count()).select_from(ReviewEvent).where(
-            ReviewEvent.product_id == product.id, ReviewEvent.created_at >= lo, ReviewEvent.created_at < hi)
+            nm_reviews(product), ReviewEvent.created_at >= lo, ReviewEvent.created_at < hi)
     ) or 0
     covered = product.reviews_covered_since
     price_source = "user" if price_minor else None
@@ -299,3 +308,33 @@ def estimate(product_id: int, user: UserDep, session: SessionDep, start: date = 
                        currency=currency if price_minor else None, confidence=e.confidence,
                        is_lower_bound=e.is_lower_bound, method=e.method, estimator=e.estimator,
                        basis=dict(e.basis), warnings=e.warnings)
+
+
+@router.get("/products/{product_id}/analysis")
+def analysis(product_id: int, user: UserDep, session: SessionDep,
+             price_minor: int | None = Query(None, ge=1, le=10**11)) -> dict[str, Any]:
+    """Instant analysis of any product: estimated sales pace (this colour and whole card), sales over time,
+    rating structure. Every sales number is an ESTIMATE with a range."""
+    product = _get_product(session, product_id)
+    nm_dates = list(session.scalars(select(ReviewEvent.created_at).where(nm_reviews(product))))
+    card_dates = list(session.scalars(select(ReviewEvent.created_at).where(ReviewEvent.product_id == product.id)))
+    latest = _latest(session, product.id)
+    price_source = "user" if price_minor else None
+    if price_minor is None and latest.price_minor:
+        price_minor = latest.price_minor
+        seen = latest.price_observed_at.date().isoformat() if latest.price_observed_at else ""
+        price_source = f"{latest.price_source}:{seen}"
+    rate_lo, rate_hi, rate_src = HeuristicV0(load_calibration(session)).rates(product.subject_root)
+    a = analyze(nm_dates, card_dates, product.reviews_covered_since, datetime.now(UTC),
+                product.written_review_share, rate_lo, rate_hi, rate_src, price_minor)
+    return {
+        "product": product_out(session, product, user.id).model_dump(),
+        "is_estimate": True,
+        "estimator": "heuristic_v0",
+        "price_minor": price_minor,
+        "price_source": price_source,
+        "rating_distribution": product.rating_distribution,
+        "group_rating_count": product.group_rating_count,
+        "group_size": product.group_size,
+        **asdict(a),
+    }

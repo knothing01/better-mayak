@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import useSWR from "swr";
 import { Bars, LineSeries } from "@/components/charts";
+import { AnalysisBlock } from "@/components/analysis";
 import { EstimateBlock } from "@/components/estimate";
 import { Badge, Button, Card, ErrorBox, Input, Note, Spinner, Stat } from "@/components/ui";
 import { ApiError, api, type History, type Product } from "@/lib/api";
@@ -63,7 +64,11 @@ export default function ProductPage() {
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
           <Stat label={t("products.rating")} value={num(p.latest.rating, 2)} hint={date(p.latest.rating_observed_at)} />
           <Stat label={t("products.reviews")} value={num(p.latest.review_count)} />
-          <Stat label={t("products.velocity")} value={num(p.review_velocity_per_day, 1)} />
+          <Stat
+            label={t("products.velocity")}
+            value={num(p.review_velocity_per_day, 1)}
+            hint={p.review_velocity_per_day === null ? "точно — после 1-го дня отслеживания" : "по ежедневным замерам"}
+          />
           <Stat
             label={t("products.writtenReviews30")}
             value={p.reviews_last_30d ? `${p.reviews_last_30d.complete ? "" : "≥ "}${num(p.reviews_last_30d.reviews)}` : "—"}
@@ -80,7 +85,7 @@ export default function ProductPage() {
         </div>
       </Card>
 
-      <EstimateBlock productId={p.id} />
+      <AnalysisBlock productId={p.id} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title={t("products.charts.ratings")}>
@@ -96,6 +101,8 @@ export default function ProductPage() {
           <LineSeries data={prices} x="ts" series={[{ key: "price", name: t("products.price") }]} yFormatter={(v) => num(v)} />
         </Card>
       </div>
+
+      <EstimateBlock productId={p.id} />
     </div>
   );
 }

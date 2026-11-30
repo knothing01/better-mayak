@@ -56,7 +56,9 @@ class Settings(BaseSettings):
     monitor_min_requests: int = 10
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
-    demo_mode: bool = False  # seed and show demo data (never mixed with real users' data)
+    demo_mode: bool = False
+    # DEV ONLY: answer WB public-file requests from captured JSON in this folder (refused when ENV=prod).
+    wb_replay_dir: str = ""  # seed and show demo data (never mixed with real users' data)
 
 
 @lru_cache

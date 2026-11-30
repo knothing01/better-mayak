@@ -75,11 +75,27 @@ Next.js 16 + Tailwind + Recharts + SWR, Russian UI with an i18n layer (English p
   - structured JSON logs with secret redaction;
   - an hourly scraping success-rate check that logs, and sends a Telegram alert if configured, when a source drops below 80% over 24 h.
 
+## Product analysis v2 (2026-11-30, user priority: "give a link or article → analysis, how many sales, viz")
+
+- `GET /api/v1/products/{id}/analysis`: estimated sales pace (buyouts/day and per 30 days, revenue) for **this colour** and for the **whole card**. Also included:
+  - a sales-over-time series (whole Moscow days, or weeks when > 20 days are covered) with low/mid/high;
+  - the star distribution;
+  - the data window, plus the assumptions behind every number.
+- Why a run-rate: checked live, WB's public list holds only the latest 1 000 written reviews of the *whole card*. For a hit (the 16001948 T-shirt, 10 colours) that is **~8 days**; for a small product it is its whole life. The site measures pace over the covered window and says so.
+- Product page: a headline block (3 big numbers with ranges), a range-band chart, a colour/card toggle, a price input, star bars, and a data-window card. The period estimator is kept below.
+- Real-shaped check, with WB data captured from the live site and the review list rebuilt from its real per-day × per-colour counts. For 16001948, whole card:
+  - ≈ 465 ratings/day;
+  - ≈ 10.3k buyouts/day (range 4.4k–24k);
+  - ≈ 309k per 30 days.
+  The range is wide because the 2–10% "share of buyers who rate" is still an assumption.
+- Fixed: Postgres returned timestamps in the server's timezone, which shifted day buckets. Sessions are now pinned to UTC, the analysis normalizes to UTC, and a test covers it.
+
 ## What was actually run (2026-11-30)
 
 | Check | Result |
 |---|---|
-| Backend tests (real Postgres 16 + Redis, WB HTTP mocked with responses captured from WB) | **79 passed**, 92% line coverage |
+| Backend tests (real Postgres 16 + Redis, WB HTTP mocked with responses captured from WB) | **85 passed**, 92% line coverage |
+| Paste-link flow in headless Chrome (register → paste `…/catalog/16001948/detail.aspx` → analysis page, colour toggle, price entry) on replayed real-shaped WB data | **pass**, lookup → analysis in < 1 s, no console errors |
 | `ruff`, `mypy app` | clean |
 | Alembic `upgrade` → `check` → `downgrade` → `upgrade` (3 migrations) | pass on plain Postgres 16 |
 | `npm run lint`, `npm run build` (web) | clean |
@@ -103,5 +119,5 @@ Next.js 16 + Tailwind + Recharts + SWR, Russian UI with an i18n layer (English p
 
 ## Open items for you
 
-1. **Create the GitHub repo** (e.g. `knothing01/better-mayak`, private, empty). The code is committed locally and ready to push.
+1. ~~Create the GitHub repo~~ Done: pushed to `knothing01/better-mayak`.
 2. **First real run:** `cp .env.example .env`, set `SECRETS_KEY`, then `docker compose up --build`. Open http://localhost:3000, log in as demo, then register your own account and connect a **read-only** WB token. Tell me what the store page shows next to your WB cabinet numbers, and I'll fix the mapping.

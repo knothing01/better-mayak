@@ -64,6 +64,7 @@ def refresh_metadata(session: Session, client: WbPublicClient, product: Product,
     product.vendor_code = card.vendor_code
     if card.brand:
         product.brand = card.brand
+    product.group_size = card.colors
     seller = client.seller(nm)
     if seller:
         product.seller_id, product.seller_name, product.seller_inn = seller.seller_id, seller.name, seller.inn
@@ -86,17 +87,18 @@ def snapshot_reviews(session: Session, client: WbPublicClient, product: Product,
                 review_count=summary.review_count)
         .on_conflict_do_nothing()
     )
-    if summary.reviews:
+    if summary.group_reviews:
         session.execute(
             pg_insert(ReviewEvent)
             .values([
                 {"product_id": product.id, "review_id": r.review_id, "created_at": r.created_at,
-                 "stars": r.stars}
-                for r in summary.reviews
+                 "stars": r.stars, "nm_id": r.nm_id}
+                for r in summary.group_reviews
             ])
             .on_conflict_do_nothing()
         )
-    oldest = min((r.created_at for r in summary.reviews), default=None)
+    # The list is chronological across ALL colours, so its oldest entry bounds coverage for every scope.
+    oldest = min((r.created_at for r in summary.group_reviews), default=None)
     truncated = not summary.list_complete
     product.reviews_covered_since = merge_coverage(
         product.reviews_covered_since, product.reviews_fetched_at, oldest, truncated, now, EPOCH
@@ -104,6 +106,9 @@ def snapshot_reviews(session: Session, client: WbPublicClient, product: Product,
     product.reviews_fetched_at = now
     if summary.written_share is not None:
         product.written_review_share = summary.written_share
+    product.group_rating_count = summary.group_count
+    if summary.distribution is not None:
+        product.rating_distribution = summary.distribution
 
 
 def backfill_prices(session: Session, client: WbPublicClient, product: Product) -> None:
