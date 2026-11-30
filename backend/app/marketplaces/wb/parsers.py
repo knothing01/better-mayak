@@ -45,6 +45,7 @@ class ReviewsSummary:
     # 10 ratings, 2 listed = feedbackCountWithText), capped at ~1000 for the whole imt group.
     reviews: list[Review] = field(default_factory=list)
     list_complete: bool = False  # True => the list holds every written review of the imt group
+    written_share: float | None = None  # feedbackCountWithText / feedbackCount (imt-level)
 
 
 @dataclass(frozen=True)
@@ -169,8 +170,13 @@ def parse_feedbacks(data: Any, nm_id: int) -> ReviewsSummary:
     except (TypeError, ValueError):
         with_text = None
     list_complete = with_text is not None and listed >= with_text
+    try:
+        total = int(data.get("feedbackCount") or 0)
+    except (TypeError, ValueError):
+        total = 0
+    written_share = round(with_text / total, 4) if with_text is not None and total > 0 else None
     return ReviewsSummary(rating=rating, review_count=count, rating_scope=scope, reviews=reviews,
-                          list_complete=list_complete)
+                          list_complete=list_complete, written_share=written_share)
 
 
 def parse_price_history(data: Any) -> list[PricePoint]:

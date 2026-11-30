@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
@@ -32,3 +33,17 @@ def wb_client() -> WbPublicClient:
 
 UserDep = Annotated[User, Depends(current_user)]
 WbClientDep = Annotated[WbPublicClient, Depends(wb_client)]
+
+
+def enqueue_seller_sync() -> Callable[[int], None]:
+    """Returns a function that schedules a background sync of one seller account."""
+
+    def _send(account_id: int) -> None:
+        from app.worker import celery_app
+
+        celery_app.send_task("app.worker.sync_seller", args=[account_id])
+
+    return _send
+
+
+EnqueueSyncDep = Annotated[Callable[[int], None], Depends(enqueue_seller_sync)]

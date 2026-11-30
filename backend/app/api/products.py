@@ -1,7 +1,9 @@
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import structlog
 from fastapi import APIRouter, HTTPException, Query, status
+from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
@@ -9,6 +11,9 @@ from sqlalchemy.orm import Session
 from app.analytics.reviews import daily_counts, range_stats, velocity_from_counts
 from app.config import get_settings
 from app.deps import SessionDep, UserDep, WbClientDep
+from app.estimator.base import EstimateInput, get_estimator
+from app.estimator.calibration import load_calibration
+from app.estimator.heuristic import HeuristicV0
 from app.http.fetcher import Blocked, FetchFailed
 from app.marketplaces.wb import urls
 from app.marketplaces.wb.client import WbPublicClient
@@ -215,3 +220,82 @@ def review_stats(product_id: int, user: UserDep, session: SessionDep,
         )
     ).all()
     return ReviewStatsOut(**range_stats(list(created), start, end, product.reviews_covered_since).__dict__)
+
+
+class EstimateOut(BaseModel):
+    product_id: int
+    start: date
+    end: date
+    units_low: int
+    units_mid: int
+    units_high: int
+    revenue_low_minor: int | None
+    revenue_mid_minor: int | None
+    revenue_high_minor: int | None
+    currency: str | None
+    confidence: str
+    is_lower_bound: bool
+    is_estimate: bool = True
+    method: str
+    estimator: str
+    basis: dict[str, Any]
+    warnings: list[str]
+
+
+def _rating_delta(session: Session, product_id: int, start: date, end: date) -> int | None:
+    """Growth of the public rating count over [start, end] if we have snapshots within 2 days of both ends."""
+    tol = timedelta(days=2)
+    lo = datetime.combine(start, datetime.min.time(), UTC)
+    hi = datetime.combine(end + timedelta(days=1), datetime.min.time(), UTC)
+    first = session.execute(
+        select(Snapshot.ts, Snapshot.review_count).where(
+            Snapshot.product_id == product_id, Snapshot.review_count.is_not(None),
+            Snapshot.ts >= lo - tol, Snapshot.ts <= lo + tol).order_by(Snapshot.ts).limit(1)
+    ).first()
+    last = session.execute(
+        select(Snapshot.ts, Snapshot.review_count).where(
+            Snapshot.product_id == product_id, Snapshot.review_count.is_not(None),
+            Snapshot.ts >= hi - tol, Snapshot.ts <= hi + tol).order_by(Snapshot.ts.desc()).limit(1)
+    ).first()
+    if not first or not last or last[0] <= first[0] or first[1] is None or last[1] is None:
+        return None
+    return int(last[1]) - int(first[1])
+
+
+@router.get("/products/{product_id}/estimate", response_model=EstimateOut)
+def estimate(product_id: int, user: UserDep, session: SessionDep, start: date = Query(...), end: date = Query(...),
+             price_minor: int | None = Query(None, ge=1, le=10**11)) -> EstimateOut:
+    """Estimated buyouts (выкупы) and revenue of ANY product for a period. Always a range; never exact."""
+    if end < start or (end - start).days > 365:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_range")
+    product = _get_product(session, product_id)
+    lo = datetime.combine(start, datetime.min.time(), UTC)
+    hi = datetime.combine(end + timedelta(days=1), datetime.min.time(), UTC)
+    written = session.scalar(
+        select(func.count()).select_from(ReviewEvent).where(
+            ReviewEvent.product_id == product.id, ReviewEvent.created_at >= lo, ReviewEvent.created_at < hi)
+    ) or 0
+    covered = product.reviews_covered_since
+    price_source = "user" if price_minor else None
+    currency = "RUB"
+    if price_minor is None:
+        latest = _latest(session, product.id)
+        if latest.price_minor:
+            price_minor, currency = latest.price_minor, latest.currency or "RUB"
+            seen = latest.price_observed_at.date().isoformat() if latest.price_observed_at else ""
+            price_source = f"{latest.price_source}:{seen}"
+    inp = EstimateInput(
+        start=start, end=end, subject_root=product.subject_root, written_reviews=int(written),
+        reviews_complete=covered is not None and covered.date() <= start,
+        written_share=product.written_review_share, rating_delta=_rating_delta(session, product.id, start, end),
+        price_minor=price_minor, price_source=price_source,
+    )
+    est_name = get_settings().estimator
+    estimator = (HeuristicV0(load_calibration(session)) if est_name == "heuristic_v0" else get_estimator(est_name))
+    e = estimator.estimate(inp)
+    return EstimateOut(product_id=product.id, start=start, end=end, units_low=e.units_low, units_mid=e.units_mid,
+                       units_high=e.units_high, revenue_low_minor=e.revenue_low_minor,
+                       revenue_mid_minor=e.revenue_mid_minor, revenue_high_minor=e.revenue_high_minor,
+                       currency=currency if price_minor else None, confidence=e.confidence,
+                       is_lower_bound=e.is_lower_bound, method=e.method, estimator=e.estimator,
+                       basis=dict(e.basis), warnings=e.warnings)

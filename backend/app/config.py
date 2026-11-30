@@ -34,8 +34,29 @@ class Settings(BaseSettings):
     # After a 403/429/anti-bot page, stop calling that host for this many seconds.
     http_block_cooldown_s: int = 6 * 3600
 
-    # Extension observations older than this are rejected.
+    # Observations (from the scheduled browser refresh / future clients) older than this are rejected.
     observation_max_age_hours: int = 48
+
+    # Phase 3: Fernet key encrypting sellers' API tokens at rest. Generate with:
+    #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    secrets_key: str = ""
+    seller_sync_cron: str = "41 */6 * * *"
+    seller_history_days: int = 90  # first sync depth (WB keeps orders/sales for 90 days)
+    # WB official API limits per seller account (seconds between calls to one host).
+    wb_api_min_interval_s: float = 61.0
+    wb_api_timeout_s: float = 60.0
+    wb_finance_period: str = "weekly"  # realization report granularity: weekly (canonical) | daily
+
+    # Phase 4: sales estimator
+    estimator: str = "heuristic_v0"
+
+    # Phase 6: monitoring
+    monitor_cron: str = "7 * * * *"
+    monitor_min_success_rate: float = 0.8
+    monitor_min_requests: int = 10
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    demo_mode: bool = False  # seed and show demo data (never mixed with real users' data)
 
 
 @lru_cache

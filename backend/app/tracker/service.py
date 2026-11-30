@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import structlog
 from sqlalchemy import select
@@ -101,6 +102,8 @@ def snapshot_reviews(session: Session, client: WbPublicClient, product: Product,
         product.reviews_covered_since, product.reviews_fetched_at, oldest, truncated, now, EPOCH
     )
     product.reviews_fetched_at = now
+    if summary.written_share is not None:
+        product.written_review_share = summary.written_share
 
 
 def backfill_prices(session: Session, client: WbPublicClient, product: Product) -> None:
@@ -142,7 +145,7 @@ class RunReport:
 
 
 def run_daily(session_factory: Callable[[], Session], client: WbPublicClient, meta_max_age: timedelta,
-              now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> RunReport:
+              now: Callable[[], datetime] = lambda: datetime.now(UTC), include_consenting: bool = False) -> RunReport:
     """Snapshot every product tracked by at least one user. One transaction per product.
 
     If a host blocks us, the run stops (the breaker would refuse the rest anyway) and the report says so;
@@ -150,14 +153,15 @@ def run_daily(session_factory: Callable[[], Session], client: WbPublicClient, me
     """
     report = RunReport()
     with session_factory() as s:
-        ids = list(
-            s.scalars(
-                select(Product.id)
-                .where(Product.marketplace == MARKETPLACE_WB)
-                .where(Product.id.in_(select(TrackedProduct.product_id)))
-                .order_by(Product.id)
-            )
-        )
+        wanted: Any = Product.id.in_(select(TrackedProduct.product_id))
+        if include_consenting:
+            from app.estimator.calibration import consenting_nm_ids
+
+            extra = [str(n) for n in consenting_nm_ids(s)]
+            if extra:
+                wanted = wanted | Product.external_id.in_(extra)
+        q = select(Product.id).where(Product.marketplace == MARKETPLACE_WB).where(wanted).order_by(Product.id)
+        ids = list(s.scalars(q))
     report.products = len(ids)
     for pid in ids:
         with session_factory() as s:

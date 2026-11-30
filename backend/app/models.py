@@ -5,12 +5,14 @@ Money is integer minor units (kopecks) + ISO currency code. Time is timestamptz 
 (see alembic/versions/0001_initial.py); otherwise they are plain tables with composite indexes.
 """
 
+from datetime import date as date_type
 from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -39,6 +41,9 @@ class User(Base):
     # Phase 4: explicit opt-in to share anonymized, aggregated store data for model training.
     data_sharing_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     data_sharing_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Tax rate applied to buyer revenue in P&L (e.g. 6 for УСН «доходы»). 0 = not applied.
+    tax_percent: Mapped[float] = mapped_column(Float, default=0, server_default="0")
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -63,6 +68,8 @@ class Product(Base):
     # Review timeline coverage: we hold every review of this nm created at/after this moment.
     reviews_covered_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reviews_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Share of ratings that come with a written review (feedbackCountWithText / feedbackCount, imt-level).
+    written_review_share: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -156,3 +163,148 @@ class FetchLog(Base):
     status: Mapped[int | None] = mapped_column(Integer)
     error: Mapped[str | None] = mapped_column(Text)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
+
+
+# ---- Phase 3: seller's own store (official WB API, token encrypted at rest) -------------------------
+
+
+class SellerAccount(Base):
+    __tablename__ = "seller_accounts"
+    __table_args__ = (UniqueConstraint("user_id", "marketplace", name="uq_seller_user_mp"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    marketplace: Mapped[str] = mapped_column(String(16))
+    token_encrypted: Mapped[str] = mapped_column(Text)  # Fernet; never logged, never returned by the API
+    token_hint: Mapped[str] = mapped_column(String(16))  # "…abcd" so the user can recognise the key
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    # Sync cursors (WB lastChangeDate, RFC3339) and per-dataset status
+    orders_cursor: Mapped[str | None] = mapped_column(String(40))
+    sales_cursor: Mapped[str | None] = mapped_column(String(40))
+    sync_state: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SellerOrder(Base):
+    """One ordered item (WB statistics /supplier/orders). Prices in kopecks."""
+
+    __tablename__ = "seller_orders"
+    __table_args__ = (Index("ix_seller_orders_acc_date", "account_id", "date"),)
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("seller_accounts.id", ondelete="CASCADE"), primary_key=True)
+    srid: Mapped[str] = mapped_column(String(128), primary_key=True)
+    date: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    nm_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    vendor_code: Mapped[str | None] = mapped_column(Text)
+    warehouse: Mapped[str | None] = mapped_column(Text)
+    region: Mapped[str | None] = mapped_column(Text)
+    price_with_disc_minor: Mapped[int | None] = mapped_column(BigInteger)
+    is_cancel: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_change: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SellerSale(Base):
+    """One sale or return (WB statistics /supplier/sales). saleID starts with S (sale) or R (return)."""
+
+    __tablename__ = "seller_sales"
+    __table_args__ = (Index("ix_seller_sales_acc_date", "account_id", "date"),)
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("seller_accounts.id", ondelete="CASCADE"), primary_key=True)
+    sale_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    srid: Mapped[str | None] = mapped_column(String(128))
+    date: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    nm_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    warehouse: Mapped[str | None] = mapped_column(Text)
+    is_return: Mapped[bool] = mapped_column(Boolean)
+    price_with_disc_minor: Mapped[int | None] = mapped_column(BigInteger)
+    for_pay_minor: Mapped[int | None] = mapped_column(BigInteger)
+    last_change: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SellerStock(Base):
+    """Daily stock snapshot per nm and warehouse (WB keeps no stock history, so we do)."""
+
+    __tablename__ = "seller_stocks"
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("seller_accounts.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date_type] = mapped_column(Date, primary_key=True)
+    nm_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    warehouse: Mapped[str] = mapped_column(String(200), primary_key=True)
+    quantity: Mapped[int] = mapped_column(Integer)
+    in_way_to_client: Mapped[int | None] = mapped_column(Integer)
+    in_way_from_client: Mapped[int | None] = mapped_column(Integer)
+
+
+class FinanceRow(Base):
+    """One row of the WB realization report (finance-api v1 sales-reports/detailed). Money in kopecks."""
+
+    __tablename__ = "seller_finance_rows"
+    __table_args__ = (Index("ix_fin_acc_rrdate", "account_id", "rr_date"),)
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("seller_accounts.id", ondelete="CASCADE"), primary_key=True)
+    rrd_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    report_id: Mapped[int | None] = mapped_column(BigInteger)
+    rr_date: Mapped[date_type] = mapped_column(Date)
+    sale_dt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    nm_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    vendor_code: Mapped[str | None] = mapped_column(Text)
+    title: Mapped[str | None] = mapped_column(Text)
+    subject: Mapped[str | None] = mapped_column(Text)
+    brand: Mapped[str | None] = mapped_column(Text)
+    doc_type: Mapped[str | None] = mapped_column(String(64))  # "Продажа" / "Возврат" / ""
+    operation: Mapped[str | None] = mapped_column(String(200))  # sellerOperName: Продажа, Логистика, Хранение...
+    office: Mapped[str | None] = mapped_column(Text)
+    quantity: Mapped[int] = mapped_column(Integer, default=0)
+    delivery_count: Mapped[int] = mapped_column(Integer, default=0)
+    return_count: Mapped[int] = mapped_column(Integer, default=0)
+    retail_price_with_disc_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    retail_amount_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    for_pay_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    commission_percent: Mapped[float | None] = mapped_column(Float)
+    acquiring_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    logistics_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    rebill_logistics_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    storage_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    acceptance_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    penalty_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    deduction_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    additional_payment_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class AdSpend(Base):
+    """Advertising spend per day, campaign and nm (WB Promotion API fullstats)."""
+
+    __tablename__ = "seller_ad_spend"
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("seller_accounts.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date_type] = mapped_column(Date, primary_key=True)
+    advert_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    nm_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    spend_minor: Mapped[int] = mapped_column(BigInteger)
+
+
+class CostPrice(Base):
+    """Seller-entered unit cost (себестоимость) per nm, effective from a date."""
+
+    __tablename__ = "seller_cost_prices"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    nm_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    valid_from: Mapped[date_type] = mapped_column(Date, primary_key=True)
+    cost_minor: Mapped[int] = mapped_column(BigInteger)
+
+
+class EstimatorCalibration(Base):
+    """Per-category share of buyers who rate, measured on consenting sellers' own SKUs (Phase 4)."""
+
+    __tablename__ = "estimator_calibration"
+
+    subject_root: Mapped[str] = mapped_column(Text, primary_key=True)
+    rate_low: Mapped[float] = mapped_column(Float)
+    rate_high: Mapped[float] = mapped_column(Float)
+    rate_median: Mapped[float] = mapped_column(Float)
+    n_skus: Mapped[int] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

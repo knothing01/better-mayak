@@ -18,6 +18,8 @@ dependencies = [
     "redis>=5.0",
     "celery>=5.4",
     "structlog>=24.1",
+    "cryptography>=42",
+    "python-multipart>=0.0.9",
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,4 @@
+{
+  "_note": "Share of buyers who leave a rating on WB, per root category. ASSUMPTIONS, not measured: v0 uses one wide default range for every category. Values are replaced automatically by calibration from consenting sellers' real sales once >= 5 SKUs of a category are available (see calibration.py). Edit to override.",
+  "default": {"low": 0.02, "high": 0.10}
+}

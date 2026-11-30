@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.api import auth, keywords, observations, products
+from app.api import auth, keywords, observations, products, seller, store
 from app.config import get_settings
 from app.db import get_sessionmaker
 from app.logging_setup import setup_logging
@@ -26,7 +26,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["Authorization", "Content-Type"],
     )
-    for r in (auth.router, products.router, keywords.router, observations.router):
+    for r in (auth.router, products.router, keywords.router, observations.router, seller.router, store.router):
         app.include_router(r)
 
     @app.get("/health", tags=["health"])

@@ -10,7 +10,9 @@ from app.config import get_settings
 from app.db import get_sessionmaker
 from app.http.fetcher import Fetcher, FetchLogEntry, RedisCircuitBreaker, RedisRateLimiter
 from app.marketplaces.wb.client import WbPublicClient
-from app.models import FetchLog
+from app.models import FetchLog, SellerAccount
+from app.seller import crypto
+from app.seller.wb_api import WbSellerApi
 
 log = structlog.get_logger(__name__)
 
@@ -52,3 +54,14 @@ def build_wb_client() -> WbPublicClient:
         block_cooldown_s=s.http_block_cooldown_s,
     )
     return WbPublicClient(fetcher)
+
+
+def build_seller_api(acc: SellerAccount) -> WbSellerApi:
+    """Official API client for one seller. Limits are per account, so the limiter key includes its id."""
+    s = get_settings()
+    return WbSellerApi(
+        token=crypto.decrypt(acc.token_encrypted),
+        account_key=f"acc{acc.id}",
+        limiter=RedisRateLimiter(get_redis(), s.wb_api_min_interval_s),
+        client=httpx.Client(timeout=s.wb_api_timeout_s, headers={"User-Agent": s.http_user_agent}),
+    )
