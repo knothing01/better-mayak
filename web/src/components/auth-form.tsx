@@ -34,7 +34,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   return (
     <div className="flex flex-1 items-center justify-center px-4 py-12">
       <div className="w-full max-w-sm">
-        <div className="mb-6 text-center text-xl font-semibold text-violet-800">{t("app.name")}</div>
+        <div className="mb-6 text-center text-xl font-semibold text-violet-300">{t("app.name")}</div>
         <Card title={t(mode === "login" ? "auth.login" : "auth.register")}>
           <form onSubmit={submit} className="space-y-3">
             <label className="block text-sm">
@@ -52,16 +52,16 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
                 onChange={(e) => setPassword(e.target.value)}
                 className="mt-1 w-full"
               />
-              {mode === "register" && <span className="text-xs text-black/50">{t("auth.passwordHint")}</span>}
+              {mode === "register" && <span className="text-xs text-fg/50">{t("auth.passwordHint")}</span>}
             </label>
             {err && <ErrorBox>{err}</ErrorBox>}
             <Button type="submit" disabled={busy} className="w-full">
               {t(mode === "login" ? "auth.submit.login" : "auth.submit.register")}
             </Button>
           </form>
-          <p className="mt-4 text-center text-sm text-black/60">
+          <p className="mt-4 text-center text-sm text-fg/60">
             {mode === "login" ? t("auth.noAccount") : t("auth.haveAccount")}{" "}
-            <Link className="text-violet-700 underline" href={mode === "login" ? "/register" : "/login"}>
+            <Link className="text-violet-300 underline" href={mode === "login" ? "/register" : "/login"}>
               {t(mode === "login" ? "auth.register" : "auth.login")}
             </Link>
           </p>

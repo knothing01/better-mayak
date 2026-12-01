@@ -39,15 +39,15 @@ export function EstimateBlock({ productId }: { productId: number }) {
       }
     >
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-xs text-black/60">
+        <label className="text-xs text-fg/60">
           {t("estimate.from")}
           <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="mt-1 block" />
         </label>
-        <label className="text-xs text-black/60">
+        <label className="text-xs text-fg/60">
           {t("estimate.to")}
           <Input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className="mt-1 block" />
         </label>
-        <label className="text-xs text-black/60">
+        <label className="text-xs text-fg/60">
           {t("estimate.price")}
           <Input inputMode="decimal" value={price} placeholder={t("estimate.pricePlaceholder")} onChange={(e) => setPrice(e.target.value)} className="mt-1 block w-56" />
         </label>
@@ -60,20 +60,20 @@ export function EstimateBlock({ productId }: { productId: number }) {
       {res && (
         <div className="mt-4 space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-lg bg-amber-50 p-3">
-              <div className="text-xs text-amber-900/70">{t("estimate.units")} · {t("estimate.badge")}</div>
+            <div className="rounded-lg bg-amber-500/10 p-3">
+              <div className="text-xs text-amber-200/70">{t("estimate.units")} · {t("estimate.badge")}</div>
               <div className="mt-1 text-xl font-semibold tabular">
                 {res.is_lower_bound ? "≥ " : ""}
                 {num(res.units_low)} – {num(res.units_high)}
               </div>
-              <div className="text-xs text-black/55">≈ {num(res.units_mid)}</div>
+              <div className="text-xs text-fg/55">≈ {num(res.units_mid)}</div>
             </div>
-            <div className="rounded-lg bg-amber-50 p-3">
-              <div className="text-xs text-amber-900/70">{t("estimate.revenue")} · {t("estimate.badge")}</div>
+            <div className="rounded-lg bg-amber-500/10 p-3">
+              <div className="text-xs text-amber-200/70">{t("estimate.revenue")} · {t("estimate.badge")}</div>
               <div className="mt-1 text-xl font-semibold tabular">
                 {res.revenue_low_minor === null ? "—" : `${money(res.revenue_low_minor)} – ${money(res.revenue_high_minor)}`}
               </div>
-              {res.revenue_mid_minor !== null && <div className="text-xs text-black/55">≈ {money(res.revenue_mid_minor)}</div>}
+              {res.revenue_mid_minor !== null && <div className="text-xs text-fg/55">≈ {money(res.revenue_mid_minor)}</div>}
             </div>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">

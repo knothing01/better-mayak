@@ -31,9 +31,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   ];
   return (
     <div className="flex flex-1 flex-col">
-      <header className="border-b border-black/10 bg-white">
+      <header className="border-b border-fg/10 bg-surface">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-6 px-4 py-3">
-          <Link href="/products" className="font-semibold text-violet-800">
+          <Link href="/products" className="font-semibold text-violet-300">
             {t("app.name")}
           </Link>
           <nav className="flex gap-1">
@@ -41,19 +41,19 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link
                 key={n.href}
                 href={n.href}
-                className={cx("rounded-lg px-3 py-1.5 text-sm", path?.startsWith(n.href) ? "bg-violet-100 text-violet-900" : "text-black/70 hover:bg-black/5")}
+                className={cx("rounded-lg px-3 py-1.5 text-sm", path?.startsWith(n.href) ? "bg-violet-500/15 text-violet-200" : "text-fg/70 hover:bg-fg/5")}
               >
                 {n.label}
               </Link>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-3 text-sm text-black/60">
-            <button className="rounded px-2 py-1 hover:bg-black/5" onClick={() => setLocale(locale === "ru" ? "en" : "ru")}>
+          <div className="ml-auto flex items-center gap-3 text-sm text-fg/60">
+            <button className="rounded px-2 py-1 hover:bg-fg/5" onClick={() => setLocale(locale === "ru" ? "en" : "ru")}>
               {locale === "ru" ? "EN" : "RU"}
             </button>
             <span className="hidden sm:inline">{me?.email}</span>
             <button
-              className="rounded px-2 py-1 hover:bg-black/5"
+              className="rounded px-2 py-1 hover:bg-fg/5"
               onClick={() => {
                 logout();
                 router.replace("/login");
@@ -63,7 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </div>
-        {me?.is_demo && <div className="bg-amber-100 px-4 py-1.5 text-center text-xs text-amber-900">{t("demo.banner")}</div>}
+        {me?.is_demo && <div className="bg-amber-500/15 px-4 py-1.5 text-center text-xs text-amber-200">{t("demo.banner")}</div>}
       </header>
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6">{children}</main>
     </div>

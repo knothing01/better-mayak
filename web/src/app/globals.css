@@ -1,20 +1,29 @@
 @import "tailwindcss";
 
+/* Dark theme. Semantic tokens: page < surface < raised; fg = text (used with /opacity for muted text). */
 :root {
-  --background: #f6f7f9;
-  --foreground: #14161a;
+  --page: #0a0b0d;
+  --surface: #131418;
+  --raised: #1b1d22;
+  --fg: #ececf1;
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-fg: var(--fg);
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--page);
+  color: var(--fg);
   font-family: var(--font-sans);
 }
 
 .tabular { font-variant-numeric: tabular-nums; }
+
+details > summary { list-style: none; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }

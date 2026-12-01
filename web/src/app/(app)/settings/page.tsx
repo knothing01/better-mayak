@@ -50,15 +50,15 @@ function WbTokenCard() {
             <Badge tone={s.status === "ok" ? "green" : s.status === "invalid_token" ? "red" : "yellow"}>
               {t("settings.wb.connected")} {s.token_hint}
             </Badge>
-            <span className="text-black/60">
+            <span className="text-fg/60">
               {t("settings.wb.status")}: {s.status}
             </span>
           </div>
-          <div className="text-xs text-black/55">
+          <div className="text-xs text-fg/55">
             {t("store.lastSync")}: {s.last_sync_at ? dateTime(s.last_sync_at) : t("common.never")}
           </div>
           {Object.entries(s.datasets).map(([k, v]) => (
-            <div key={k} className="text-xs text-black/55">
+            <div key={k} className="text-xs text-fg/55">
               {v.ok ? "✓" : "✗"} {k}: {v.ok ? `${v.rows} строк` : v.error}
             </div>
           ))}
@@ -117,7 +117,7 @@ function TaxForm({ initial }: { initial: number }) {
         >
           {t("settings.save")}
         </Button>
-        {saved && <span className="self-center text-sm text-green-700">{t("settings.saved")}</span>}
+        {saved && <span className="self-center text-sm text-emerald-300">{t("settings.saved")}</span>}
       </div>
     </Card>
   );
@@ -143,7 +143,7 @@ function ConsentCard() {
       {me?.data_sharing_consent_at && <Note>✓ {date(me.data_sharing_consent_at)}</Note>}
       <div className="mt-4 flex items-center gap-2 text-sm">
         {t("settings.lang")}:
-        <select className="rounded border border-black/15 px-2 py-1" value={locale} onChange={(e) => setLocale(e.target.value as "ru" | "en")}>
+        <select className="rounded border border-fg/15 px-2 py-1" value={locale} onChange={(e) => setLocale(e.target.value as "ru" | "en")}>
           <option value="ru">Русский</option>
           <option value="en">English</option>
         </select>
@@ -197,7 +197,7 @@ function CostsCard() {
       }
     >
       <Note>{t("settings.costs.help")}</Note>
-      {msg && <p className="mt-2 text-sm text-green-700">{msg}</p>}
+      {msg && <p className="mt-2 text-sm text-emerald-300">{msg}</p>}
       {errors.length > 0 && (
         <div className="mt-2">
           <ErrorBox>{errors.slice(0, 10).map((e) => `стр. ${e.line}: ${e.error}`).join("; ")}</ErrorBox>
@@ -208,7 +208,7 @@ function CostsCard() {
       ) : (
         <div className="mt-3 max-h-96 overflow-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs text-black/55">
+            <thead className="text-left text-xs text-fg/55">
               <tr>
                 <th className="py-2 pr-3">{t("store.sku")}</th>
                 <th className="py-2 pr-3">Артикул продавца</th>
@@ -218,14 +218,14 @@ function CostsCard() {
             </thead>
             <tbody>
               {data.map((r) => (
-                <tr key={r.nm_id} className="border-t border-black/5">
+                <tr key={r.nm_id} className="border-t border-fg/10">
                   <td className="py-1.5 pr-3">
-                    {r.title ?? "—"} <span className="text-xs text-black/45">{r.nm_id}</span>
+                    {r.title ?? "—"} <span className="text-xs text-fg/45">{r.nm_id}</span>
                   </td>
                   <td className="py-1.5 pr-3">{r.vendor_code ?? "—"}</td>
                   <td className="py-1.5 pr-3 text-right tabular">
                     {r.cost_minor === null ? <Badge tone="red">нет</Badge> : money(r.cost_minor)}
-                    {r.valid_from && <div className="text-xs text-black/45">с {date(r.valid_from)}</div>}
+                    {r.valid_from && <div className="text-xs text-fg/45">с {date(r.valid_from)}</div>}
                   </td>
                   <td className="py-1.5 text-right">
                     <Input inputMode="decimal" className="w-28 text-right" value={edits[r.nm_id] ?? ""} onChange={(e) => setEdits({ ...edits, [r.nm_id]: e.target.value })} />

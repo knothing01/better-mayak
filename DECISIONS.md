@@ -62,3 +62,7 @@ Format: date — decision — why. Phase 0 decisions D1–D8 are explained in de
 - 2026-12-01 — **A lookup also tracks the product** (within the per-user limit), so measurements start from the first look.
 - 2026-12-01 — **Products tracked only by demo accounts are never fetched from WB** (their nmIds are synthetic).
 - 2026-12-01 — **Not done: matching Mayak's per-article daily sales by reading WB's live product data.** That data is behind anti-bot protection and is not bypassed (see DATA_SOURCES §1). The accuracy gap is closed through rating-rate calibration with real seller data instead (see PROGRESS.md).
+- 2026-12-01 — **Dark theme, minimal product page** (user request). Semantic colour tokens (`page`, `surface`, `raised`, `fg`) in `globals.css`.
+  - The product page shows only: photo, name, article/brand/seller/rating chips, sales (per day / 30 days / revenue) for this article or the whole card, one price field, and the daily sales chart.
+  - Method notes moved into a collapsible «Как считаем». The «оценка» label stays on every sales number.
+  - Removed from the page: star distribution, data-window card, rating-count, written-review and price-history charts, and the period estimator.

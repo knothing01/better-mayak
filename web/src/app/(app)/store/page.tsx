@@ -22,7 +22,7 @@ export default function StorePage() {
   if (!status.connected) {
     return (
       <Card title={t("store.title")}>
-        <p className="text-sm text-black/70">{t("store.notConnected")}</p>
+        <p className="text-sm text-fg/70">{t("store.notConnected")}</p>
         <Link href="/settings" className="mt-3 inline-block">
           <Button>{t("store.goSettings")}</Button>
         </Link>
@@ -36,12 +36,12 @@ export default function StorePage() {
           <button
             key={k}
             onClick={() => setTab(k)}
-            className={cx("rounded-lg px-3 py-1.5 text-sm", tab === k ? "bg-violet-700 text-white" : "bg-white text-black/70 hover:bg-black/5")}
+            className={cx("rounded-lg px-3 py-1.5 text-sm", tab === k ? "bg-violet-600 text-white" : "bg-surface text-fg/70 hover:bg-fg/5")}
           >
             {t(`store.tab.${k}` as MsgKey)}
           </button>
         ))}
-        <span className="ml-auto text-xs text-black/50">
+        <span className="ml-auto text-xs text-fg/50">
           {t("store.lastSync")}: {status.last_sync_at ? dateTime(status.last_sync_at) : t("common.never")}
           {status.status && status.status !== "ok" && <Badge tone="yellow">{status.status}</Badge>}
         </span>
@@ -49,11 +49,11 @@ export default function StorePage() {
       {tab === "pnl" && (
         <>
           <div className="flex flex-wrap items-end gap-3">
-            <label className="text-xs text-black/60">
+            <label className="text-xs text-fg/60">
               {t("estimate.from")}
               <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="mt-1 block" />
             </label>
-            <label className="text-xs text-black/60">
+            <label className="text-xs text-fg/60">
               {t("estimate.to")}
               <Input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className="mt-1 block" />
             </label>
@@ -110,9 +110,9 @@ function PnlView({ start, end }: { start: string; end: string }) {
           <table className="w-full text-sm">
             <tbody>
               {rows.map(([k, v, bold]) => (
-                <tr key={k} className={cx("border-t border-black/5", bold && "font-semibold")}>
+                <tr key={k} className={cx("border-t border-fg/10", bold && "font-semibold")}>
                   <td className="py-1.5">{t(k)}</td>
-                  <td className={cx("py-1.5 text-right tabular", v < 0 && "text-red-700")}>{money(v)}</td>
+                  <td className={cx("py-1.5 text-right tabular", v < 0 && "text-red-300")}>{money(v)}</td>
                 </tr>
               ))}
             </tbody>
@@ -144,7 +144,7 @@ function UnitTable({ lines }: { lines: PnlLine[] }) {
   return (
     <div className="max-h-[520px] overflow-auto">
       <table className="w-full text-xs">
-        <thead className="sticky top-0 bg-white text-left text-black/55">
+        <thead className="sticky top-0 bg-surface text-left text-fg/55">
           <tr>
             <th className="py-2 pr-2">{t("store.sku")}</th>
             <th className="py-2 pr-2">{t("store.abc")}</th>
@@ -162,12 +162,12 @@ function UnitTable({ lines }: { lines: PnlLine[] }) {
         </thead>
         <tbody>
           {lines.map((l) => (
-            <tr key={l.nm_id ?? "none"} className="border-t border-black/5">
+            <tr key={l.nm_id ?? "none"} className="border-t border-fg/10">
               <td className="py-1.5 pr-2">
                 <div className="font-medium">{l.title ?? l.vendor_code ?? l.nm_id}</div>
-                <div className="text-black/45">
+                <div className="text-fg/45">
                   {l.nm_id} {l.vendor_code ? `· ${l.vendor_code}` : ""}
-                  {l.cost_missing_units > 0 && <span className="ml-1 text-red-700">· нет себестоимости</span>}
+                  {l.cost_missing_units > 0 && <span className="ml-1 text-red-300">· нет себестоимости</span>}
                 </div>
               </td>
               <td className="py-1.5 pr-2">{l.abc}</td>
@@ -177,7 +177,7 @@ function UnitTable({ lines }: { lines: PnlLine[] }) {
               <td className="py-1.5 pr-2 text-right tabular">{pct(l.ratios.wb_fee_share)}</td>
               <td className="py-1.5 pr-2 text-right tabular">{money(l.ratios.logistics_per_unit)}</td>
               <td className="py-1.5 pr-2 text-right tabular">{money(l.ads)}</td>
-              <td className={cx("py-1.5 pr-2 text-right tabular font-medium", l.profit < 0 && "text-red-700")}>{money(l.profit)}</td>
+              <td className={cx("py-1.5 pr-2 text-right tabular font-medium", l.profit < 0 && "text-red-300")}>{money(l.profit)}</td>
               <td className="py-1.5 pr-2 text-right tabular">{money(l.ratios.profit_per_unit)}</td>
               <td className="py-1.5 pr-2 text-right tabular">{pct(l.ratios.margin)}</td>
               <td className="py-1.5 text-right tabular">{pct(l.ratios.roi)}</td>
@@ -209,11 +209,11 @@ function SupplyView() {
       title={t("store.tab.supply")}
       actions={
         <div className="flex items-end gap-3">
-          <label className="text-xs text-black/60">
+          <label className="text-xs text-fg/60">
             {t("store.supply.target")}
             <Input type="number" min={7} max={180} value={target} onChange={(e) => setTarget(Number(e.target.value) || 30)} className="mt-1 block w-24" />
           </label>
-          <label className="text-xs text-black/60">
+          <label className="text-xs text-fg/60">
             {t("store.supply.lead")}
             <Input type="number" min={0} max={60} value={lead} onChange={(e) => setLead(Number(e.target.value) || 0)} className="mt-1 block w-24" />
           </label>
@@ -226,7 +226,7 @@ function SupplyView() {
         <>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs text-black/55">
+              <thead className="text-left text-xs text-fg/55">
                 <tr>
                   <th className="py-2 pr-3">{t("store.sku")}</th>
                   <th className="py-2 pr-3">{t("store.supply.status")}</th>
@@ -239,10 +239,10 @@ function SupplyView() {
               </thead>
               <tbody>
                 {data.items.map((i) => (
-                  <tr key={i.nm_id} className="border-t border-black/5 align-top">
+                  <tr key={i.nm_id} className="border-t border-fg/10 align-top">
                     <td className="py-2 pr-3">
                       <div className="font-medium">{i.title ?? i.vendor_code ?? i.nm_id}</div>
-                      <div className="text-xs text-black/45">{i.nm_id}</div>
+                      <div className="text-xs text-fg/45">{i.nm_id}</div>
                     </td>
                     <td className="py-2 pr-3">
                       <Badge tone={STATUS_TONE[i.status]}>{t(`store.supply.status.${i.status}` as MsgKey)}</Badge>
@@ -251,7 +251,7 @@ function SupplyView() {
                     <td className="py-2 pr-3 text-right tabular">{num(i.daily_demand, 1)}</td>
                     <td className="py-2 pr-3 text-right tabular">{i.days_left === null ? "∞" : num(i.days_left, 1)}</td>
                     <td className="py-2 pr-3 text-right font-semibold tabular">{num(i.send)}</td>
-                    <td className="py-2 text-xs text-black/60">
+                    <td className="py-2 text-xs text-fg/60">
                       {i.warehouses
                         .filter((w) => w.quantity > 0 || w.send > 0)
                         .map((w) => `${w.warehouse}: ${w.quantity} шт${w.send ? ` → +${w.send}` : ""}`)
@@ -285,7 +285,7 @@ function ForecastView() {
     <Card
       title={t("store.tab.forecast")}
       actions={
-        <select className="rounded-lg border border-black/15 bg-white px-3 py-2 text-sm" value={nm} onChange={(e) => setNm(e.target.value)}>
+        <select className="rounded-lg border border-fg/15 bg-surface px-3 py-2 text-sm" value={nm} onChange={(e) => setNm(e.target.value)}>
           <option value="">{t("store.forecast.all")}</option>
           {summary?.lines
             .filter((l) => l.nm_id)
