@@ -49,3 +49,16 @@ Format: date — decision — why. Phase 0 decisions D1–D8 are explained in de
 - 2026-11-30 — **DB sessions in UTC** (`-c timezone=UTC`). The server's timezone must never change day bucketing.
 - 2026-11-30 — **Dev replay mode** (`WB_REPLAY_DIR`): WB public-file requests are answered from captured JSON, so the whole site can be exercised offline. It is refused in prod.
 - 2026-11-30 — **Default block cooldown is 30 min in `.env.example`** (6 h recommended in prod), so one bad response doesn't lock a local test for hours.
+- 2026-12-01 — **Local run without Docker** (`start.command` / `stop.command`, macOS). Uses Postgres.app binaries in a private cluster (`.run/`, port 5433), a Python venv and a production Next.js build. **REDIS_URL empty = single-machine mode:**
+  - rate limits and the circuit breaker live in memory;
+  - no Celery: an in-process scheduler runs the snapshot job instead.
+  Python requirement relaxed to 3.11–3.13; tests pass on both 3.11 and 3.13.
+- 2026-12-01 — **Next.js proxy timeout 10 min** (default 30 s). On a slow link, downloading a big card's review list took ~2.5 min; the default produced `http_500` while the API was still working. All 5xx errors now show a readable message.
+- 2026-12-01 — **Measured sales from rating growth.** Every snapshot stores the rating count of *every* colour of the card (`color_rating_snapshots`). Snapshots run every 6 h (cron `17 */6 * * *`, or the local scheduler).
+  - Daily Δ ratings ÷ rating rate = buyouts per Moscow day, per colour and per card.
+  - This counts star-only ratings too and is not capped by the ~1000-review list.
+  - After ≥ 7 days of measurements it replaces the review-list estimate in the headline, marked «замер N дн.»; before that it is shown as preliminary.
+  - Gaps (machine asleep) are spread evenly over the missed time. Negative steps (WB removed ratings) count as 0.
+- 2026-12-01 — **A lookup also tracks the product** (within the per-user limit), so measurements start from the first look.
+- 2026-12-01 — **Products tracked only by demo accounts are never fetched from WB** (their nmIds are synthetic).
+- 2026-12-01 — **Not done: matching Mayak's per-article daily sales by reading WB's live product data.** That data is behind anti-bot protection and is not bypassed (see DATA_SOURCES §1). The accuracy gap is closed through rating-rate calibration with real seller data instead (see PROGRESS.md).

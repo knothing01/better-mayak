@@ -50,6 +50,9 @@ class ReviewsSummary:
     group_reviews: list[Review] = field(default_factory=list)  # written reviews of ALL colours of the card
     group_count: int | None = None  # ratings of the whole card (feedbackCount)
     distribution: dict[str, int] | None = None  # this nm's star distribution {"1": n, ..., "5": n}
+    # Rating count + mean of EVERY colour of the card, from nmValuationDistribution: {nm: (count, mean)}.
+    # Snapshotted over time, the growth of these counts is the per-colour daily sales signal.
+    colors: dict[int, tuple[int, float | None]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -135,6 +138,17 @@ def parse_feedbacks(data: Any, nm_id: int) -> ReviewsSummary:
     count: int | None = None
     scope = "imt"
     dist_raw: Any = None
+    colors: dict[int, tuple[int, float | None]] = {}
+    for entry in data.get("nmValuationDistribution") or []:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            c_nm = int(entry.get("nm"))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            continue
+        c_mean, c_count = _dist_stats(entry.get("valuationDistribution"))
+        if c_count is not None:
+            colors[c_nm] = (c_count, round(c_mean, 3) if c_mean is not None else None)
     for entry in data.get("nmValuationDistribution") or []:
         if isinstance(entry, dict) and str(entry.get("nm")) == str(nm_id):
             rating, count = _dist_stats(entry.get("valuationDistribution"))
@@ -192,7 +206,7 @@ def parse_feedbacks(data: Any, nm_id: int) -> ReviewsSummary:
     written_share = round(with_text / total, 4) if with_text is not None and total > 0 else None
     return ReviewsSummary(rating=rating, review_count=count, rating_scope=scope, reviews=reviews,
                           list_complete=list_complete, written_share=written_share, group_reviews=group,
-                          group_count=total or None, distribution=distribution)
+                          group_count=total or None, distribution=distribution, colors=colors)
 
 
 def parse_price_history(data: Any) -> list[PricePoint]:

@@ -12,3 +12,5 @@ dist/
 .next/
 *.log
 celerybeat-schedule*
+.run/
+*.egg-info/

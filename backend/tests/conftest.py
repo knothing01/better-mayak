@@ -34,7 +34,7 @@ ENQUEUED: list[int] = []  # account ids the API asked to sync
 BACKEND = Path(__file__).parent.parent
 TABLES = ("users, products, tracked_products, snapshots, review_events, keywords, search_observations, fetch_log, "
           "seller_accounts, seller_orders, seller_sales, seller_stocks, seller_finance_rows, seller_ad_spend, "
-          "seller_cost_prices, estimator_calibration")
+          "seller_cost_prices, estimator_calibration, color_rating_snapshots")
 
 
 def load_fixture(name: str) -> object:

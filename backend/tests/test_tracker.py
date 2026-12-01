@@ -68,3 +68,15 @@ def test_parse_cron(expr: str, ok: bool) -> None:
     else:
         with pytest.raises(ValueError):
             parse_cron(expr)
+
+
+def test_run_daily_skips_products_tracked_only_by_demo(session, make_wb_client, wb_mock: respx.MockRouter) -> None:
+    route = wb_mock.get(url__regex=r".*").mock(return_value=httpx.Response(404))
+    demo = User(email="demo@example.com", password_hash="x", is_demo=True)
+    session.add(demo)
+    session.flush()
+    p = get_or_create_product(session, "wb", "900000000001")
+    session.add(TrackedProduct(user_id=demo.id, product_id=p.id))
+    session.commit()
+    report = run_daily(get_sessionmaker(), make_wb_client(), timedelta(days=7), now=lambda: NOW)
+    assert report.products == 0 and route.call_count == 0

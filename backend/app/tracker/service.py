@@ -17,10 +17,12 @@ from app.models import (
     MARKETPLACE_WB,
     SOURCE_BACKFILL,
     SOURCE_SERVER,
+    ColorRatingSnapshot,
     Product,
     ReviewEvent,
     Snapshot,
     TrackedProduct,
+    User,
 )
 
 log = structlog.get_logger(__name__)
@@ -87,6 +89,15 @@ def snapshot_reviews(session: Session, client: WbPublicClient, product: Product,
                 review_count=summary.review_count)
         .on_conflict_do_nothing()
     )
+    if summary.colors:
+        session.execute(
+            pg_insert(ColorRatingSnapshot)
+            .values([
+                {"nm_id": nm, "ts": ts, "group_id": str(product.group_id), "rating_count": cnt, "rating": mean}
+                for nm, (cnt, mean) in summary.colors.items()
+            ])
+            .on_conflict_do_nothing()
+        )
     if summary.group_reviews:
         session.execute(
             pg_insert(ReviewEvent)
@@ -158,7 +169,10 @@ def run_daily(session_factory: Callable[[], Session], client: WbPublicClient, me
     """
     report = RunReport()
     with session_factory() as s:
-        wanted: Any = Product.id.in_(select(TrackedProduct.product_id))
+        # Demo accounts track synthetic products that do not exist on WB: never query WB for those.
+        real_trackers = select(TrackedProduct.product_id).join(User, User.id == TrackedProduct.user_id).where(
+            User.is_demo.is_(False))
+        wanted: Any = Product.id.in_(real_trackers)
         if include_consenting:
             from app.estimator.calibration import consenting_nm_ids
 

@@ -51,7 +51,7 @@ def test_lookup_by_link_returns_public_data(client: TestClient, auth_headers, wb
     assert p["brand"] == "ТВОЕ" and p["seller_inn"] == "7706741162" and p["subject"] == "Футболки"
     assert p["latest"]["rating"] == 5.0 and p["latest"]["review_count"] == 10
     assert p["latest"]["price_minor"] is None  # the server never has live price (D2)
-    assert p["tracked"] is False
+    assert p["tracked"] is True  # a lookup starts tracking, so per-day measurements build up
     # Review list is complete for this product (2 written reviews of 2) => full coverage.
     assert p["reviews_last_30d"]["complete"] is True
     assert p["reviews_last_30d"]["reviews"] == 2  # both reviews are in Nov 2026 (fixed fixture dates)

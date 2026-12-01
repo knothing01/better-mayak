@@ -36,7 +36,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const data = await resp.json().catch(() => null);
   if (!resp.ok) {
     const detail = data?.detail;
-    const code = typeof detail === "string" ? detail : resp.status === 422 ? "validation" : `http_${resp.status}`;
+    const code =
+      typeof detail === "string" ? detail
+      : resp.status === 422 ? "validation"
+      : resp.status >= 500 ? "server_error"
+      : `http_${resp.status}`;
     if (resp.status === 401) setToken(null);
     throw new ApiError(resp.status, code);
   }
@@ -206,6 +210,28 @@ export type RunRate = {
 
 export type SalesBucket = { start: string; end: string; days: number; written_reviews: number; units_low: number; units_mid: number; units_high: number; partial: boolean };
 
+export type GrowthDay = { day: string; ratings: number; units_low: number; units_mid: number; units_high: number };
+
+export type Measured = {
+  since: string;
+  until: string;
+  days: number;
+  snapshots: number;
+  ratings: number;
+  ratings_per_day: number;
+  units_per_day_low: number;
+  units_per_day_mid: number;
+  units_per_day_high: number;
+  units_30d_low: number;
+  units_30d_mid: number;
+  units_30d_high: number;
+  revenue_30d_low_minor: number | null;
+  revenue_30d_mid_minor: number | null;
+  revenue_30d_high_minor: number | null;
+  stable: boolean;
+  series: GrowthDay[];
+};
+
 export type ScopeAnalysis = { scope: "nm" | "card"; run_rate: RunRate | null; series: SalesBucket[]; bucket: "day" | "week" };
 
 export type Analysis = {
@@ -226,4 +252,7 @@ export type Analysis = {
   nm: ScopeAnalysis;
   card: ScopeAnalysis;
   warnings: string[];
+  tracked: boolean;
+  measured_since: string | null;
+  measured: { nm: Measured | null; card: Measured | null };
 };

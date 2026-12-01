@@ -8,7 +8,14 @@ import structlog
 
 from app.config import get_settings
 from app.db import get_sessionmaker
-from app.http.fetcher import Fetcher, FetchLogEntry, RedisCircuitBreaker, RedisRateLimiter
+from app.http.fetcher import (
+    Fetcher,
+    FetchLogEntry,
+    MemoryCircuitBreaker,
+    MemoryRateLimiter,
+    RedisCircuitBreaker,
+    RedisRateLimiter,
+)
 from app.marketplaces.wb.client import WbPublicClient
 from app.models import FetchLog, SellerAccount
 from app.seller import crypto
@@ -20,6 +27,31 @@ log = structlog.get_logger(__name__)
 @lru_cache
 def get_redis() -> redis.Redis:
     return redis.Redis.from_url(get_settings().redis_url)
+
+
+def redis_enabled() -> bool:
+    """REDIS_URL empty = single-process local mode: limits and breaker live in memory, no Celery worker."""
+    return bool(get_settings().redis_url.strip())
+
+
+@lru_cache
+def _memory_limiter(min_interval_s: float) -> MemoryRateLimiter:
+    return MemoryRateLimiter(min_interval_s)
+
+
+@lru_cache
+def _memory_breaker() -> MemoryCircuitBreaker:
+    return MemoryCircuitBreaker()
+
+
+def _limiter(min_interval_s: float) -> MemoryRateLimiter | RedisRateLimiter:
+    if redis_enabled():
+        return RedisRateLimiter(get_redis(), min_interval_s)
+    return _memory_limiter(min_interval_s)
+
+
+def _breaker() -> MemoryCircuitBreaker | RedisCircuitBreaker:
+    return RedisCircuitBreaker(get_redis()) if redis_enabled() else _memory_breaker()
 
 
 def db_log_sink(entry: FetchLogEntry) -> None:
@@ -52,11 +84,10 @@ def _http_client() -> httpx.Client:
 
 def build_wb_client() -> WbPublicClient:
     s = get_settings()
-    r = get_redis()
     fetcher = Fetcher(
         client=_http_client(),
-        limiter=RedisRateLimiter(r, s.http_min_interval_s),
-        breaker=RedisCircuitBreaker(r),
+        limiter=_limiter(s.http_min_interval_s),
+        breaker=_breaker(),
         log_sink=db_log_sink,
         block_cooldown_s=s.http_block_cooldown_s,
     )
@@ -69,6 +100,6 @@ def build_seller_api(acc: SellerAccount) -> WbSellerApi:
     return WbSellerApi(
         token=crypto.decrypt(acc.token_encrypted),
         account_key=f"acc{acc.id}",
-        limiter=RedisRateLimiter(get_redis(), s.wb_api_min_interval_s),
+        limiter=_limiter(s.wb_api_min_interval_s),
         client=httpx.Client(timeout=s.wb_api_timeout_s, headers={"User-Agent": s.http_user_agent}),
     )

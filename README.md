@@ -47,6 +47,16 @@ Revenue needs a price. The server cannot see WB's live price, so type the price 
 
 **Offline demo:** set `WB_REPLAY_DIR=/app/tests/fixtures/wb` to answer WB requests from captured real responses. This is dev-only and refused when `ENV=prod`.
 
+## Run on a Mac without Docker
+
+Needs Postgres.app, Python 3.11–3.13 and Node.js 20.9+. Redis is not needed.
+
+1. Copy `.env.example` to `.env` and set `JWT_SECRET` and `SECRETS_KEY`.
+2. Double-click `start.command`. The first run takes 2–3 min: venv, `npm ci`, build. The site then opens at http://localhost:3000.
+3. To stop: close the Terminal window, or double-click `stop.command`.
+
+Everything lives in `.run/`: database, venv, logs. The built-in scheduler snapshots tracked products every 6 h while the app is running. A computer that is off measures nothing.
+
 ## Run locally (one command)
 
 Requirements: Docker with Compose v2.

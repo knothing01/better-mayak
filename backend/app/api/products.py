@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.analytics.product_analysis import analyze
+from app.analytics.rating_growth import measure
 from app.analytics.reviews import daily_counts, range_stats, velocity_from_counts
 from app.config import get_settings
 from app.deps import SessionDep, UserDep, WbClientDep
@@ -19,7 +20,7 @@ from app.estimator.heuristic import HeuristicV0
 from app.http.fetcher import Blocked, FetchFailed
 from app.marketplaces.wb import urls
 from app.marketplaces.wb.client import WbPublicClient
-from app.models import MARKETPLACE_WB, Product, ReviewEvent, Snapshot, TrackedProduct
+from app.models import MARKETPLACE_WB, ColorRatingSnapshot, Product, ReviewEvent, Snapshot, TrackedProduct
 from app.schemas import (
     DailyCountOut,
     HistoryOut,
@@ -131,9 +132,17 @@ def _fetch_public(session: Session, client: WbPublicClient, product: Product) ->
 
 @router.post("/lookup", response_model=ProductOut)
 def lookup(body: ProductRef, user: UserDep, session: SessionDep, client: WbClientDep) -> ProductOut:
-    """Paste an article or link: fetch public data now and return the product card."""
+    """Paste an article or link: fetch public data now and return the product card.
+
+    The product is also tracked (if the user is under the limit), so it gets snapshotted every few hours and
+    the measured per-day sales build up from the first lookup on."""
     nm = _parse_ref(body)
     product = get_or_create_product(session, MARKETPLACE_WB, nm)
+    n = session.scalar(select(func.count()).select_from(TrackedProduct).where(TrackedProduct.user_id == user.id))
+    if (n or 0) < get_settings().max_tracked_per_user:
+        session.execute(
+            pg_insert(TrackedProduct).values(user_id=user.id, product_id=product.id).on_conflict_do_nothing()
+        )
     session.commit()
     _fetch_public(session, client, product)
     return product_out(session, product, user.id)
@@ -325,8 +334,24 @@ def analysis(product_id: int, user: UserDep, session: SessionDep,
         seen = latest.price_observed_at.date().isoformat() if latest.price_observed_at else ""
         price_source = f"{latest.price_source}:{seen}"
     rate_lo, rate_hi, rate_src = HeuristicV0(load_calibration(session)).rates(product.subject_root)
-    a = analyze(nm_dates, card_dates, product.reviews_covered_since, datetime.now(UTC),
+    now = datetime.now(UTC)
+    a = analyze(nm_dates, card_dates, product.reviews_covered_since, now,
                 product.written_review_share, rate_lo, rate_hi, rate_src, price_minor)
+    growth_rows: list[tuple[int, datetime, int]] = []
+    if product.group_id:
+        growth_rows = [
+            (r.nm_id, r.ts, r.rating_count)
+            for r in session.execute(
+                select(ColorRatingSnapshot.nm_id, ColorRatingSnapshot.ts, ColorRatingSnapshot.rating_count).where(
+                    ColorRatingSnapshot.group_id == str(product.group_id),
+                    ColorRatingSnapshot.ts >= now - timedelta(days=120),
+                )
+            )
+        ]
+    nm_id = int(product.external_id)
+    m_nm = measure([r for r in growth_rows if r[0] == nm_id], now, rate_lo, rate_hi, price_minor)
+    m_card = measure(growth_rows, now, rate_lo, rate_hi, price_minor)
+    first = min((r[1] for r in growth_rows), default=None)
     return {
         "product": product_out(session, product, user.id).model_dump(),
         "is_estimate": True,
@@ -336,5 +361,9 @@ def analysis(product_id: int, user: UserDep, session: SessionDep,
         "rating_distribution": product.rating_distribution,
         "group_rating_count": product.group_rating_count,
         "group_size": product.group_size,
+        "tracked": bool(session.scalar(select(func.count()).select_from(TrackedProduct).where(
+            TrackedProduct.user_id == user.id, TrackedProduct.product_id == product.id))),
+        "measured_since": first,
+        "measured": {"nm": asdict(m_nm) if m_nm else None, "card": asdict(m_card) if m_card else None},
         **asdict(a),
     }

@@ -22,7 +22,9 @@ class Settings(BaseSettings):
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     # Tracker: 5-field cron in UTC. Default 03:17 UTC (off-peak, not on the hour).
-    tracker_cron: str = "17 3 * * *"
+    tracker_cron: str = "17 */6 * * *"  # snapshots every 6 h: per-day rating growth needs >1 point a day
+    snapshot_interval_hours: float = 6.0  # same, for the in-process scheduler used without Redis
+    local_scheduler: bool = True  # run that scheduler when REDIS_URL is empty (single-machine mode)
     tracker_meta_refresh_days: int = 7
     max_tracked_per_user: int = 200
     max_keywords_per_user: int = 50

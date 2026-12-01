@@ -116,3 +116,19 @@ def test_redis_limiter_and_breaker() -> None:
     br.open("h", 5)
     assert br.is_open("h")
     r.delete("rl:h", "blocked:h")
+
+
+def test_wiring_uses_memory_limiter_without_redis(monkeypatch):
+    from app import wiring
+    from app.config import get_settings
+    from app.http.fetcher import MemoryCircuitBreaker, MemoryRateLimiter
+
+    monkeypatch.setenv("REDIS_URL", "")
+    get_settings.cache_clear()
+    try:
+        assert not wiring.redis_enabled()
+        assert isinstance(wiring._limiter(1.0), MemoryRateLimiter)
+        assert wiring._limiter(1.0) is wiring._limiter(1.0)  # one shared budget per process
+        assert isinstance(wiring._breaker(), MemoryCircuitBreaker)
+    finally:
+        get_settings.cache_clear()

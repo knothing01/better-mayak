@@ -113,6 +113,22 @@ class Snapshot(Base):
     observer_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 
+class ColorRatingSnapshot(Base):
+    """Rating count of one colour (nmId) of a card at one moment. Taken for every colour at each snapshot.
+
+    Ratings ("оценки") include star-only ratings, so their growth tracks sales more closely than the written
+    review list. Daily growth ÷ share of buyers who rate = estimated buyouts per day (see analytics)."""
+
+    __tablename__ = "color_rating_snapshots"
+    __table_args__ = (Index("ix_color_rating_snapshots_group_ts", "group_id", "ts"),)
+
+    nm_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    group_id: Mapped[str] = mapped_column(String(32))
+    rating_count: Mapped[int] = mapped_column(Integer)
+    rating: Mapped[float | None] = mapped_column(Float)
+
+
 class ReviewEvent(Base):
     """A public review (date + stars only; no text/author is stored)."""
 

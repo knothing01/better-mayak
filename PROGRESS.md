@@ -121,3 +121,24 @@ Next.js 16 + Tailwind + Recharts + SWR, Russian UI with an i18n layer (English p
 
 1. ~~Create the GitHub repo~~ Done: pushed to `knothing01/better-mayak`.
 2. **First real run:** `cp .env.example .env`, set `SECRETS_KEY`, then `docker compose up --build`. Open http://localhost:3000, log in as demo, then register your own account and connect a **read-only** WB token. Tell me what the store page shows next to your WB cabinet numbers, and I'll fix the mapping.
+
+## 2026-12-01 — Local Mac run, measured daily sales, accuracy plan
+
+Done and verified:
+- **Local Mac run without Docker** (`start.command`). Verified end to end in the sandbox and on the user's Mac: Postgres.app, Python 3.13, Node 26.
+- **Proxy timeout fix.** The first lookup of a big card gave `http_500` because WB's review list took about 2.5 min to download on the user's link.
+- **Measured sales from per-colour rating growth.** Snapshots run every 6 h. The headline switches to the measurement after 7 days.
+  - Verified on the Mac: the scheduler ran on its own and snapshotted the tracked products.
+  - UI checked with 8 days of simulated snapshots.
+- Tests: 95 pass on Python 3.11 and 3.13; ruff and mypy are clean; the web build is clean.
+
+Known accuracy gap vs Mayak (user comparison, 192889786, 1 Dec):
+- Mayak shows ≈ 50–120 sales/day for this colour.
+- We showed 597/day for the whole card: a 2–10% rating rate was assumed, and the real rate looks closer to 12–15%.
+- Fixing the shape of the numbers (daily, per colour) is done. Fixing their **scale** needs the rating rate per category, learned from real sales. See the plan below.
+
+Accuracy plan (rate calibration):
+1. Get real sales for ≥ 5 SKUs per category. Sources: connected seller tokens with consent (already built), or a CSV of true monthly sales per nmId.
+2. For each SKU: rate = rating growth over the period ÷ true buyouts. Take the median per category into `estimator_calibration`. `recalibrate_estimator` runs weekly; it also needs a local-scheduler hook.
+3. Show the calibrated category range in the UI. The badge already shows the rate source.
+4. Measure the error on held-out SKUs and publish it (e.g. «±25% на 80% товаров»).
